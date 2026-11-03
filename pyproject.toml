@@ -1,0 +1,15 @@
+[project]
+name = "incident-copilot"
+version = "0.3.0"
+description = "Auditable AI copilot for a bank's IT-operations team (simulation)."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+incident-copilot = "incident_copilot.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["incident_copilot*"]
+
+[tool.setuptools.package-data]
+incident_copilot = ["data/runbooks/*", "evals/cases/*/*.json"]
