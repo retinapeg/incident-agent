@@ -1,0 +1,11 @@
+service,tier,owner,scale_max_replicas,restart_min_level,rollback_allowed,error_rate_target,p99_latency_ms_target
+payments-api,1,payments-sre,12,L2,true,0.005,400
+auth-service,1,identity-platform,10,L2,true,0.01,300
+fx-gateway,2,treasury-tech,8,L2,true,0.01,500
+card-processor,1,cards-sre,12,L2,true,0.005,350
+ledger-db,1,ledger-dba,6,L3,false,0.01,800
+notifications-worker,3,messaging-platform,16,L2,true,0.01,600
+api-gateway,1,edge-platform,16,L2,true,0.01,300
+batch-settlement,2,settlement-ops,6,L3,true,0.01,800
+fraud-scoring,2,fraud-ml-sre,10,L2,true,0.01,450
+customer-portal,2,digital-channels,12,L2,true,0.01,500

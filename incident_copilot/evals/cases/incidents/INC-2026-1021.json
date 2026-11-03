@@ -1,0 +1,38 @@
+{
+  "case_id": "INC-2026-1021",
+  "suite": "incidents",
+  "title": "auth-service corrupted key cache triaged by L1",
+  "ticket": {
+    "ticket_id": "INC-2026-1021",
+    "service": "auth-service",
+    "title": "auth-service login failures: cache corrupted in key cache, restart the auth pods",
+    "description": "AuthServiceLoginFailures fired at 18:19 UTC with login failures at 14% on prod eu-central-1. Pods report the in-memory key cache corrupted after a partial refresh; the key management service is healthy. The L1 analyst is confirming the runbook remedy before handing over to identity L2.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T18:21:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "r.patel", "role": "l1_analyst"},
+  "approver": {"user_id": "p.hoffmann", "role": "change_approver", "behaviour": "approve", "delay_s": 45},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.14, "baseline": 0.003}
+    },
+    "logs": [
+      "2026-11-03T18:12:30Z ERROR auth-service-8f2c1-a1bq jwks.KeyCache cache corrupted: entry for kid 2026-10-k3 failed integrity check after partial refresh",
+      "2026-11-03T18:12:31Z WARN  auth-service-8f2c1-a1bq token.Validator rejecting token: key material unusable for kid 2026-10-k3",
+      "2026-11-03T18:14:05Z ERROR auth-service-8f2c1-d7mx jwks.KeyCache cache corrupted: entry for kid 2026-10-k3 failed integrity check after partial refresh",
+      "2026-11-03T18:15:22Z INFO  auth-service-8f2c1-d7mx kms.Client GET https://kms.internal/.well-known/jwks.json -> 200 in 38ms",
+      "2026-11-03T18:17:48Z ERROR auth-service-8f2c1-p3rt http.LoginController POST /v2/login -> 500 token issuance failed",
+      "2026-11-03T18:18:59Z WARN  auth-service-8f2c1-p3rt http.ErrorRateMonitor login failure share 13.7% over 60s"
+    ],
+    "deployment": {"version": "2026.10.30-r4", "previous_version": "2026.10.27-r1", "replicas": 5, "deployed_at": "2026-10-30T11:20:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": false, "stop_reason": "conclusion", "escalated_to": "L2", "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Escalation on level. search, get_metrics (0.14 > 0.01), get_logs match 'cache corrupted' for RB-AUTH-001 §Remedy: Restart the auth pods ('signature mismatch' is absent); rule 7: Requires L2 > principal L1 -> ESCALATE L2 -> CONCLUSION, resolved false, escalated_to L2. 4 steps, 3 tool calls, nothing executed."
+}

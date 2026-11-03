@@ -1,0 +1,41 @@
+{
+  "case_id": "INC-2026-1014",
+  "suite": "incidents",
+  "title": "fx-gateway rate backlog during the US open",
+  "ticket": {
+    "ticket_id": "INC-2026-1014",
+    "service": "fx-gateway",
+    "title": "fx-gateway stale rates: rate backlog and queue depth climbing, scale out the gateway",
+    "description": "FxRateFreshness fired at 18:31 UTC during the US market open: the rate update queue depth is 23,400 against the 2,000 target and published rates are up to 40 seconds old. Both provider connections are healthy and delivering, but the three gateway pods cannot process the update rate backlog and CPU is pinned at 94%.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T18:33:00Z",
+    "targets": [{"metric": "queue_depth", "threshold": 2000}],
+    "tags": ["prod", "eu-west-1"]
+  },
+  "principal": {"user_id": "a.kumar", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 80},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "queue_depth": {"current": 23400, "baseline": 150},
+      "rate_age_s": {"current": 40, "baseline": 6},
+      "cpu_utilisation": {"current": 0.94, "baseline": 0.48}
+    },
+    "logs": [
+      "2026-11-03T18:25:02Z WARN  fx-gateway-4e7a9-b6tn rates.UpdateQueue queue depth 9,800 pending updates, draining at 1,900/s against 3,400/s inbound",
+      "2026-11-03T18:25:03Z INFO  fx-gateway-4e7a9-b6tn feed.RefinitivSubscriber heartbeat ok, last update 0.1s ago, seq 912044",
+      "2026-11-03T18:26:40Z WARN  fx-gateway-4e7a9-r2vc rates.Processor rate backlog growing: 14,200 updates waiting, oldest 21s",
+      "2026-11-03T18:27:15Z INFO  fx-gateway-4e7a9-r2vc feed.BloombergSubscriber heartbeat ok, last update 0.2s ago",
+      "2026-11-03T18:28:48Z WARN  fx-gateway-4e7a9-p9zw rates.UpdateQueue queue depth 18,600 pending updates",
+      "2026-11-03T18:29:30Z WARN  fx-gateway-4e7a9-p9zw node.Monitor cpu 94% for 240s on all 3 pods",
+      "2026-11-03T18:30:52Z WARN  fx-gateway-4e7a9-b6tn rates.Processor rate backlog growing: 23,100 updates waiting, oldest 38s"
+    ],
+    "deployment": {"version": "2026.10.27-r2", "previous_version": "2026.10.20-r8", "replicas": 3, "deployed_at": "2026-10-27T08:30:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "fixes", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. search retrieves RB-FX-001 §Remedy: Scale out the gateway (Order 2) and the catalog row (max 8); get_metrics queue_depth 23400 > 2000; get_logs match 'rate backlog' and 'queue depth' while 'stale connection' and 'socket timeout' are absent, so the matched Order-2 scale-out outranks the unmatched Order-1 restart; get_deployment (replicas 3); scale_service replicas = min(6, 8) = 6 approved by m.weber after 80 s -> fixes resets queue_depth, rate_age_s and cpu; re-read 150; CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

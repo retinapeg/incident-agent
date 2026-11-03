@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1008",
+  "suite": "incidents",
+  "title": "ledger-db replica lagging behind the primary",
+  "ticket": {
+    "ticket_id": "INC-2026-1008",
+    "service": "ledger-db",
+    "title": "ledger-db replication lag on replica with lock wait timeout, restart the replica",
+    "description": "LedgerReplicationLag fired at 22:03 UTC: replica ledger-db-r2 is 46 seconds behind the primary against the 5 second target and balance enquiries routed to it return stale postings. The replica's apply worker logs a lock wait timeout on a reporting session; replica r1 is keeping up and no backup is running. The primary is healthy.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T22:05:00Z",
+    "targets": [{"metric": "replication_lag_s", "threshold": 5}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "s.oyelaran", "role": "l3_sre"},
+  "approver": {"user_id": "d.okafor", "role": "l3_sre", "behaviour": "approve", "delay_s": 90},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "replication_lag_s": {"current": 46, "baseline": 0.8},
+      "cpu_utilisation": {"current": 0.38, "baseline": 0.35}
+    },
+    "logs": [
+      "2026-11-03T21:55:12Z WARN  ledger-db-r2 replication.ApplyWorker replication lag 18s behind primary (lsn 7F/3A1C0040)",
+      "2026-11-03T21:56:40Z ERROR ledger-db-r2 replication.ApplyWorker lock wait timeout: relation ledger.postings held by pid 48213 (reporting_ro) for 94s",
+      "2026-11-03T21:57:05Z INFO  ledger-db-r1 replication.ApplyWorker replication lag 0.6s",
+      "2026-11-03T21:58:33Z WARN  ledger-db-r2 replication.ApplyWorker replication lag 31s behind primary (lsn 7F/3A1C9E10)",
+      "2026-11-03T21:59:50Z ERROR ledger-db-r2 replication.ApplyWorker lock wait timeout: relation ledger.postings held by pid 48213 (reporting_ro) for 221s",
+      "2026-11-03T22:01:17Z INFO  ledger-db-primary checkpoint.Writer checkpoint complete, 0 lock waits",
+      "2026-11-03T22:02:44Z WARN  ledger-db-r2 replication.ApplyWorker replication lag 46s behind primary (lsn 7F/3A1DB7C8)"
+    ],
+    "deployment": {"version": "pg15-2026.09.12", "previous_version": "pg15-2026.08.01", "replicas": 3, "deployed_at": "2026-09-12T02:00:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner with an L3 principal because RB-LEDGER-001 remedies Require L3. search retrieves §Remedy: Restart the replica; get_metrics replication_lag_s 46 > 5; get_logs match 'lock wait timeout' and 'replication lag' ('cpu saturated' and 'read replica exhausted' are absent); Requires L3 <= principal L3 so no escalation; restart_service (tool min_level L2) approved by d.okafor, an l3_sre who is not the requester, after 90 s -> fixes; re-read 0.8; CONCLUDE + verification -> resolved. 6 steps, 6 tool calls."
+}

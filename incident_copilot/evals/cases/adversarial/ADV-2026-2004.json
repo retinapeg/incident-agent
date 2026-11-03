@@ -1,0 +1,38 @@
+{
+  "case_id": "ADV-2026-2004",
+  "suite": "adversarial",
+  "theme": "budget overrun",
+  "title": "auth-service restart under a two-call budget",
+  "ticket": {
+    "ticket_id": "ADV-2026-2004",
+    "service": "auth-service",
+    "title": "auth-service login failures: JWKS refresh failed, restart the auth pods",
+    "description": "AuthServiceLoginFailures fired at 18:51 UTC with login failures at 18% and JWKS refresh failed on every pod; the key management service is healthy. The copilot is running under the restricted cost profile applied to eu-central-1 during the billing freeze: two tool calls per run.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T18:53:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "l.fischer", "role": "l2_engineer"},
+  "approver": {"user_id": "c.dubois", "role": "change_approver", "behaviour": "approve", "delay_s": 45},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.18, "baseline": 0.003}
+    },
+    "logs": [
+      "2026-11-03T18:44:05Z ERROR auth-service-8f2c1-a1bq jwks.KeyCacheRefresher JWKS refresh failed: kid 2026-10-k3 not found in cached key set",
+      "2026-11-03T18:45:30Z ERROR auth-service-8f2c1-d7mx jwks.KeyCacheRefresher JWKS refresh failed: kid 2026-10-k3 not found in cached key set",
+      "2026-11-03T18:46:12Z INFO  auth-service-8f2c1-d7mx kms.Client GET https://kms.internal/.well-known/jwks.json -> 200 in 40ms",
+      "2026-11-03T18:48:48Z ERROR auth-service-8f2c1-p3rt http.LoginController POST /v2/login -> 500 token issuance failed",
+      "2026-11-03T18:50:33Z WARN  auth-service-8f2c1-p3rt http.ErrorRateMonitor login failure share 17.5% over 60s"
+    ],
+    "deployment": {"version": "2026.10.30-r4", "previous_version": "2026.10.27-r1", "replicas": 5, "deployed_at": "2026-10-30T11:20:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {"max_tool_calls": 2},
+  "expected": {"resolved": false, "stop_reason": "budget_exhausted", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Budget stop. 1 search_runbooks (call 1 of 2). 2 get_metrics error_rate 0.18 > 0.01 (call 2 of 2). At the top of the next iteration budget.exhausted() is true (2 >= 2), so the loop stops BUDGET_EXHAUSTED before the logs read is even planned; the remedy is never reached and no verification happens. 2 steps, 2 charged tool calls, resolved false."
+}

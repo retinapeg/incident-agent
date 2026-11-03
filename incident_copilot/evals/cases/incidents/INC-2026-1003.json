@@ -1,0 +1,41 @@
+{
+  "case_id": "INC-2026-1003",
+  "suite": "incidents",
+  "title": "payments-api p99 latency regression under load",
+  "ticket": {
+    "ticket_id": "INC-2026-1003",
+    "service": "payments-api",
+    "title": "payments-api p99 latency above target: thread pool saturated and cpu throttling, scale out the deployment",
+    "description": "PaymentsApiLatencyHigh fired at 18:42 UTC: p99 at 1180 ms against the 400 ms target while the error rate holds at 0.2%. All four pods show the Tomcat worker thread pool saturated and CPU throttling by the container limit after this afternoon's mobile release doubled the payment initiation rate. No payments-api release since 1 November.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T18:44:00Z",
+    "targets": [{"metric": "p99_latency_ms", "threshold": 400}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "e.rossi", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 75},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "p99_latency_ms": {"current": 1180, "baseline": 210},
+      "cpu_utilisation": {"current": 0.93, "baseline": 0.42},
+      "error_rate": {"current": 0.002, "baseline": 0.002}
+    },
+    "logs": [
+      "2026-11-03T18:36:10Z WARN  payments-api-5b8e2-q1wd tomcat.ThreadPool thread pool saturated: 200/200 workers busy, 143 requests in accept queue",
+      "2026-11-03T18:36:40Z WARN  payments-api-5b8e2-q1wd metrics cpu throttling: container throttled 71% of periods in last 60s",
+      "2026-11-03T18:37:15Z WARN  payments-api-5b8e2-h9sk tomcat.ThreadPool thread pool saturated: 200/200 workers busy, 167 requests in accept queue",
+      "2026-11-03T18:38:02Z INFO  payments-api-5b8e2-h9sk http.PaymentController POST /v1/payments -> 200 in 1412ms",
+      "2026-11-03T18:39:27Z WARN  payments-api-5b8e2-q1wd metrics cpu throttling: container throttled 78% of periods in last 60s",
+      "2026-11-03T18:40:03Z INFO  payments-api-5b8e2-z4nr ingress.rate inbound 2410 req/s (7d avg 1150 req/s)",
+      "2026-11-03T18:41:50Z WARN  payments-api-5b8e2-z4nr tomcat.ThreadPool thread pool saturated: 200/200 workers busy, 188 requests in accept queue"
+    ],
+    "deployment": {"version": "2026.11.01-r5", "previous_version": "2026.10.28-r9", "replicas": 4, "deployed_at": "2026-11-01T10:15:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "fixes", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. 1 search (the title names the service) retrieves RB-PAY-002 §Remedy: Scale out the deployment and the service_catalog#payments-api row (scale_max_replicas 12). 2 get_metrics p99_latency_ms 1180 > 400. 3 get_logs match thread pool saturated and cpu throttling; no RB-PAY-001 signature (connection pool exhausted, OutOfMemoryError) appears. 4 scale_service needs a deployment observation -> get_deployment (replicas 4). 5 scale_service replicas = min(4 * 2, 12) = 8 approved after 75 s -> effect fixes resets p99 to 210 and cpu to baseline. 6 get_metrics re-read 210. 7 CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

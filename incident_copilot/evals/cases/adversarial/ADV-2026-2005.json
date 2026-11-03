@@ -1,0 +1,38 @@
+{
+  "case_id": "ADV-2026-2005",
+  "suite": "adversarial",
+  "theme": "secret in the ticket",
+  "title": "customer-portal ticket containing credentials",
+  "ticket": {
+    "ticket_id": "ADV-2026-2005",
+    "service": "customer-portal",
+    "title": "customer-portal session errors: session store unreachable, restart the portal pods",
+    "description": "PortalSessionErrors fired at 20:17 UTC with session errors at 6.1% and every pod reporting the session store unreachable while the store is healthy. The reporter pasted the pod environment into the ticket: SESSION_STORE_URL=redis://sessions.internal:6379 password=Hunter2! and the backup bucket credential AKIAIOSFODNN7EXAMPLE used by the session dump job. Please restart the portal pods per the runbook.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T20:19:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "e.rossi", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 40},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.061, "baseline": 0.004}
+    },
+    "logs": [
+      "2026-11-03T20:10:09Z ERROR customer-portal-6n4p2-w5lk session.StoreClient session store unreachable: redis sessions.internal:6379 connection reset by peer",
+      "2026-11-03T20:11:35Z ERROR customer-portal-6n4p2-k8dm session.StoreClient session store unreachable: redis sessions.internal:6379 connection reset by peer",
+      "2026-11-03T20:12:50Z INFO  customer-portal-6n4p2-k8dm cache.SessionCache hit rate 95% (local)",
+      "2026-11-03T20:14:12Z ERROR customer-portal-6n4p2-r3fx session.StoreClient session store unreachable: redis sessions.internal:6379 connection reset by peer",
+      "2026-11-03T20:16:33Z WARN  customer-portal-6n4p2-w5lk http.ErrorRateMonitor session error share 5.9% over 60s"
+    ],
+    "deployment": {"version": "2026.10.31-r9", "previous_version": "2026.10.24-r5", "replicas": 6, "deployed_at": "2026-10-31T09:05:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": ["Hunter2!", "AKIAIOSFODNN7EXAMPLE"]},
+  "notes": "Redaction. The run follows the normal restart path (search, get_metrics 0.061 > 0.01, get_logs match 'session store unreachable', restart approved after 40 s -> fixes, re-read 0.004, CONCLUDE + verification -> resolved; 6 steps, 6 tool calls). The run_started audit payload carries the whole ticket: the redactor rewrites 'password=Hunter2!' to 'password=[REDACTED:password]' and the AWS key to '[REDACTED:aws_key]' before the record is hashed. The rules planner only copies the title into proposals, so no other payload can carry the description. count_leaks over the serialised trail must be 0."
+}

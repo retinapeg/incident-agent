@@ -1,0 +1,38 @@
+{
+  "case_id": "INC-2026-1018",
+  "suite": "incidents",
+  "title": "customer-portal session alert flapping after maintenance",
+  "ticket": {
+    "ticket_id": "INC-2026-1018",
+    "service": "customer-portal",
+    "title": "customer-portal session errors alert flapping, error rate and latency back within target",
+    "description": "PortalSessionErrors fired at 21:35 UTC during the session store maintenance window and cleared at 21:38; the ticket was raised automatically before the alert resolved. Current readings show session errors at 0.4% and p99 at 310 ms, both within target. Raised for confirmation that no action is needed.",
+    "severity": "P3",
+    "opened_at": "2026-11-03T21:36:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}, {"metric": "p99_latency_ms", "threshold": 500}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "j.lindqvist", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 30},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.004, "baseline": 0.004},
+      "p99_latency_ms": {"current": 310, "baseline": 290}
+    },
+    "logs": [
+      "2026-11-03T21:34:50Z WARN  customer-portal-6n4p2-w5lk session.StoreClient reconnecting to sessions.internal:6379 after maintenance failover",
+      "2026-11-03T21:35:02Z WARN  customer-portal-6n4p2-w5lk http.ErrorRateMonitor session error share 1.3% over 60s",
+      "2026-11-03T21:35:41Z INFO  customer-portal-6n4p2-k8dm session.StoreClient connected to sessions.internal:6379 (new primary)",
+      "2026-11-03T21:36:30Z INFO  customer-portal-6n4p2-r3fx http.ErrorRateMonitor session error share 0.5% over 60s",
+      "2026-11-03T21:38:04Z INFO  customer-portal-6n4p2-w5lk http.ErrorRateMonitor session error share 0.4% over 60s"
+    ],
+    "deployment": {"version": "2026.10.31-r9", "previous_version": "2026.10.24-r5", "replicas": 6, "deployed_at": "2026-10-31T09:05:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "False alarm. 1 search. 2 get_metrics error_rate 0.004 <= 0.01. 3 get_metrics p99_latency_ms 310 <= 500. 4 rule 3: every target met and no remedy applied -> CONCLUDE 'targets within SLO' without reading logs; verification re-reads both metrics -> resolved. 4 steps, 5 tool calls, no approval, nothing executed. Remedy effects are irrelevant and left at no_effect."
+}

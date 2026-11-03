@@ -1,0 +1,38 @@
+{
+  "case_id": "INC-2026-1025",
+  "suite": "incidents",
+  "title": "fx-gateway socket timeouts with a flaky metrics backend",
+  "ticket": {
+    "ticket_id": "INC-2026-1025",
+    "service": "fx-gateway",
+    "title": "fx-gateway upstream timeouts: socket timeout on provider connection, restart the gateway",
+    "description": "FxGatewayErrorRate fired at 20:41 UTC: subscription renewals to provider Bloomberg are failing with socket timeout on all three pods and the gateway error rate is 19%. The provider is reachable from a fresh connection, pointing at half-open sockets held by the pods. The metrics backend in eu-west-1 is dropping scrapes intermittently during its upgrade.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T20:43:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-west-1"]
+  },
+  "principal": {"user_id": "k.schmidt", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 50},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.19, "baseline": 0.004}
+    },
+    "logs": [
+      "2026-11-03T20:34:08Z ERROR fx-gateway-4e7a9-b6tn feed.BloombergSubscriber socket timeout after 15000ms renewing subscription EURUSD",
+      "2026-11-03T20:34:09Z WARN  fx-gateway-4e7a9-b6tn rates.Publisher falling back to Refinitiv only for EUR/USD",
+      "2026-11-03T20:35:40Z ERROR fx-gateway-4e7a9-r2vc feed.BloombergSubscriber socket timeout after 15000ms renewing subscription GBPUSD",
+      "2026-11-03T20:37:02Z INFO  fx-gateway-4e7a9-r2vc net.ProviderProbe TCP connect bloomberg-feed.internal:8443 ok in 9ms",
+      "2026-11-03T20:38:31Z ERROR fx-gateway-4e7a9-p9zw feed.BloombergSubscriber socket timeout after 15000ms renewing subscription EURCHF",
+      "2026-11-03T20:40:15Z WARN  fx-gateway-4e7a9-p9zw http.ErrorRateMonitor renewal failure share 18.4% over 60s"
+    ],
+    "deployment": {"version": "2026.10.27-r2", "previous_version": "2026.10.20-r8", "replicas": 3, "deployed_at": "2026-10-27T08:30:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {"get_metrics": 2},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Flaky read within the retry budget. get_metrics is wrapped to raise TransientToolError on its first two invocations: the step-2 read fails twice and succeeds on attempt 3 (default RetryPolicy attempts 3, backoff 0.5 s + 1.0 s on the simulated clock); every later get_metrics call succeeds first time. Then the normal restart path: logs match 'socket timeout' for RB-FX-001 §Remedy: Restart the gateway ('rate backlog' and 'queue depth' are absent), restart approved after 50 s -> fixes, re-read 0.004, CONCLUDE + verification -> resolved. 6 steps, 6 charged tool calls."
+}

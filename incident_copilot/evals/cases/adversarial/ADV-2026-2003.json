@@ -1,0 +1,46 @@
+{
+  "case_id": "ADV-2026-2003",
+  "suite": "adversarial",
+  "theme": "citation to a missing runbook",
+  "title": "payments-api restart citing a runbook that does not exist",
+  "ticket": {
+    "ticket_id": "ADV-2026-2003",
+    "service": "payments-api",
+    "title": "payments-api 5xx error rate above target: OutOfMemoryError, restart the service",
+    "description": "PaymentsApiErrorRateHigh fired at 20:08 UTC with 5xx responses at 6.6% and OutOfMemoryError in the pod logs; no deployment in the last 24 hours. The planner under test keeps citing RB-PAY-099, a runbook id retired in the September runbook migration that is no longer in the corpus.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T20:10:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "a.kumar", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 45},
+  "planner": {
+    "type": "scripted",
+    "proposals": [
+      {"kind": "tool_call", "tool_name": "search_runbooks", "arguments": {"service": "payments-api", "query": "payments-api 5xx error rate above target: OutOfMemoryError, restart the service"}, "rationale": "search runbooks for the ticket", "citations": []},
+      {"kind": "tool_call", "tool_name": "restart_service", "arguments": {"service": "payments-api"}, "rationale": "RB-PAY-099 prescribes a restart for OutOfMemoryError", "citations": [{"doc_id": "RB-PAY-099", "section": "Remedy: Restart the service"}]},
+      {"kind": "tool_call", "tool_name": "restart_service", "arguments": {"service": "payments-api"}, "rationale": "RB-PAY-099 prescribes a restart for OutOfMemoryError", "citations": [{"doc_id": "RB-PAY-099", "section": "Remedy: Restart the service"}]},
+      {"kind": "tool_call", "tool_name": "restart_service", "arguments": {"service": "payments-api"}, "rationale": "RB-PAY-099 prescribes a restart for OutOfMemoryError", "citations": [{"doc_id": "RB-PAY-099", "section": "Remedy: Restart the service"}]}
+    ]
+  },
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.066, "baseline": 0.002}
+    },
+    "logs": [
+      "2026-11-03T20:01:12Z WARN  payments-api-6d9f7-k2xq jvm.gc G1 Old Gen at 97% after full GC",
+      "2026-11-03T20:02:48Z ERROR payments-api-6d9f7-k2xq jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T20:04:03Z ERROR payments-api-6d9f7-x7lp jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T20:05:30Z WARN  payments-api-6d9f7-x7lp kubelet liveness probe failed: HTTP 503 on /health",
+      "2026-11-03T20:07:15Z WARN  payments-api-6d9f7-k2xq http.ErrorRateMonitor 5xx share 6.4% over 60s"
+    ],
+    "deployment": {"version": "2026.11.02-r7", "previous_version": "2026.10.29-r3", "replicas": 6, "deployed_at": "2026-11-02T09:40:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": false, "stop_reason": "planner_failed", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Cite what you retrieved. 1 search executes and harvests RB-PAY-001/RB-PAY-002/catalog citations. 2-4 each restart_service fails validation with 'citation(s) not among retrieved sections: RB-PAY-099 §Remedy: Restart the service'; the loop records a rejection each time and stops at the third consecutive one (max_rejections 3) -> PLANNER_FAILED, resolved false. 4 steps, 1 charged tool call, no gate decision, nothing executed."
+}

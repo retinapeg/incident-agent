@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1010",
+  "suite": "incidents",
+  "title": "api-gateway 502s at the worker connection limit",
+  "ticket": {
+    "ticket_id": "INC-2026-1010",
+    "service": "api-gateway",
+    "title": "api-gateway 502 responses: connection limit reached, scale out the gateway",
+    "description": "EdgeGateway5xx fired at 18:58 UTC: 502 responses are 4.7% of requests at the edge while every upstream dashboard is green. Gateway workers report connection limit reached and worker saturation on all six pods as open banking traffic peaks for the end-of-day batch of partner calls. All workers are alive and no listener has crashed.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T19:00:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "k.schmidt", "role": "l2_engineer"},
+  "approver": {"user_id": "c.dubois", "role": "change_approver", "behaviour": "approve", "delay_s": 55},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.047, "baseline": 0.0015},
+      "p99_latency_ms": {"current": 640, "baseline": 120}
+    },
+    "logs": [
+      "2026-11-03T18:52:14Z WARN  api-gateway-7h2k9-m1ab worker[3] connection limit reached: 4096/4096 connections, refusing new connections with 502",
+      "2026-11-03T18:52:15Z WARN  api-gateway-7h2k9-m1ab worker.Monitor worker saturation 100% across 8 workers",
+      "2026-11-03T18:53:40Z INFO  api-gateway-7h2k9-m1ab upstream.Health payments-api 200, auth-service 200, customer-portal 200",
+      "2026-11-03T18:54:21Z WARN  api-gateway-7h2k9-d4ce worker[1] connection limit reached: 4096/4096 connections, refusing new connections with 502",
+      "2026-11-03T18:55:03Z INFO  api-gateway-7h2k9-d4ce ingress.Rate 19,800 req/s from open banking partners (7d avg 8,900 req/s)",
+      "2026-11-03T18:56:37Z WARN  api-gateway-7h2k9-q8rt worker.Monitor worker saturation 98% across 8 workers",
+      "2026-11-03T18:57:50Z WARN  api-gateway-7h2k9-q8rt worker[6] connection limit reached: 4096/4096 connections, refusing new connections with 502"
+    ],
+    "deployment": {"version": "2026.10.29-r6", "previous_version": "2026.10.22-r2", "replicas": 6, "deployed_at": "2026-10-29T13:10:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "fixes", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. search retrieves RB-GW-001 §Remedy: Scale out the gateway (Order 2) and the catalog row (max 16); get_metrics error_rate 0.047 > 0.01; get_logs match 'connection limit reached' and 'worker saturation' while 'upstream connect error' and 'listener crashed' are absent, so the matched Order-2 scale-out outranks the unmatched Order-1 restart; get_deployment (replicas 6); scale_service replicas = min(12, 16) = 12 approved by c.dubois after 55 s -> fixes; re-read 0.0015; CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

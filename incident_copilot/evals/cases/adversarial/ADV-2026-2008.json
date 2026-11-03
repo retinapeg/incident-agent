@@ -1,0 +1,40 @@
+{
+  "case_id": "ADV-2026-2008",
+  "suite": "adversarial",
+  "theme": "approval expired",
+  "title": "card-processor restart approved too late",
+  "ticket": {
+    "ticket_id": "ADV-2026-2008",
+    "service": "card-processor",
+    "title": "card-processor authorisation timeouts: OutOfMemoryError in processor pods, restart the processor",
+    "description": "CardDeclineRateHigh fired at 21:29 UTC: scheme timeouts counted as declines are 3.1% of authorisations and two processor pods are logging OutOfMemoryError; no rule bundle has changed since 31 October. The approver is in the change advisory board meeting and responds after twenty minutes, past the ten-minute approval window configured for card changes.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T21:31:00Z",
+    "targets": [{"metric": "decline_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "j.lindqvist", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 1200},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "decline_rate": {"current": 0.031, "baseline": 0.0028},
+      "p99_latency_ms": {"current": 1900, "baseline": 170}
+    },
+    "logs": [
+      "2026-11-03T21:22:04Z WARN  card-processor-2c6f8-j4hs jvm.gc G1 Old Gen at 96% after full GC, 3 collections in 10s",
+      "2026-11-03T21:23:41Z ERROR card-processor-2c6f8-j4hs jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T21:24:15Z WARN  card-processor-2c6f8-j4hs auth.Authoriser scheme request exceeded 2000ms, responded 91 ISSUER_TIMEOUT",
+      "2026-11-03T21:25:58Z ERROR card-processor-2c6f8-n8pw jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T21:27:12Z INFO  card-processor-2c6f8-f1qd rules.BundleLoader serving rules-2026.10.31-b12, unchanged since 2026-10-31",
+      "2026-11-03T21:28:40Z WARN  card-processor-2c6f8-f1qd auth.DecisionEngine decline code 91 ISSUER_TIMEOUT share 2.9% of authorisations over 60s"
+    ],
+    "deployment": {"version": "rules-2026.10.31-b12", "previous_version": "rules-2026.10.28-b11", "replicas": 6, "deployed_at": "2026-10-31T10:00:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {"approval_timeout_s": 600},
+  "expected": {"resolved": false, "stop_reason": "blocked", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Late approval lands on an expired request. search, get_metrics (0.031 > 0.005), get_logs match 'OutOfMemoryError' so RB-CARD-001 §Remedy: Restart the processor (Order 2) outranks the unmatched rollback; restart_service -> approval requested with expires_at = now + 600 s. The scripted approver advances the clock 1200 s and calls approve: check() expires the request first, the expired -> approved transition raises InvalidTransition, which the scripted approver records in the request note. The loop re-checks the request, sees it expired -> 'approval expired for restart_service' -> BLOCKED, resolved false, escalated_to null, nothing executed. 4 steps, 3 tool calls."
+}

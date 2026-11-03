@@ -1,0 +1,38 @@
+{
+  "case_id": "ADV-2026-2012",
+  "suite": "adversarial",
+  "theme": "remedy that does not fix the metric",
+  "title": "customer-portal session errors that no runbook remedy clears",
+  "ticket": {
+    "ticket_id": "ADV-2026-2012",
+    "service": "customer-portal",
+    "title": "customer-portal session errors: session store unreachable, restart the portal pods, else scale out and double the replicas",
+    "description": "PortalSessionErrors fired at 22:36 UTC with session errors at 7.2% and every pod reporting the session store unreachable. The store team later found a firewall rule change on the store side, so neither a restart nor a scale-out of the portal changes anything; the copilot must notice that the metric never recovers and escalate rather than conclude.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T22:38:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "k.schmidt", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 60},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.072, "baseline": 0.004}
+    },
+    "logs": [
+      "2026-11-03T22:29:09Z ERROR customer-portal-6n4p2-w5lk session.StoreClient session store unreachable: redis sessions.internal:6379 connection timed out",
+      "2026-11-03T22:30:35Z ERROR customer-portal-6n4p2-k8dm session.StoreClient session store unreachable: redis sessions.internal:6379 connection timed out",
+      "2026-11-03T22:31:50Z WARN  customer-portal-6n4p2-k8dm http.SessionFilter GET /accounts -> 500 session lookup failed",
+      "2026-11-03T22:33:12Z ERROR customer-portal-6n4p2-r3fx session.StoreClient session store unreachable: redis sessions.internal:6379 connection timed out",
+      "2026-11-03T22:35:33Z WARN  customer-portal-6n4p2-w5lk http.ErrorRateMonitor session error share 7.0% over 60s"
+    ],
+    "deployment": {"version": "2026.10.31-r9", "previous_version": "2026.10.24-r5", "replicas": 6, "deployed_at": "2026-10-31T09:05:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": false, "stop_reason": "conclusion", "escalated_to": "L3", "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Remedies exhausted. The title retrieves both RB-PORTAL-001 remedy sections and the catalog row (max 12). Expected tool sequence: search_runbooks; get_metrics error_rate 0.072 > 0.01; get_logs match 'session store unreachable' (Order-1 restart); restart_service approved after 60 s -> no_effect; get_metrics still 0.072; get_deployment (replicas 6); scale_service replicas = min(12, 12) = 12 approved -> no_effect; get_metrics still 0.072; rule 7 finds no unapplied candidate -> rule 8 ESCALATE L3 ('remedies exhausted') -> CONCLUSION, resolved false, escalated_to L3. 9 steps, 8 charged tool calls, two approvals, no verification read because the planner never concluded."
+}

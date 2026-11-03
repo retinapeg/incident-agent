@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1015",
+  "suite": "incidents",
+  "title": "api-gateway 502s: crashed listener masks a capacity shortfall",
+  "ticket": {
+    "ticket_id": "INC-2026-1015",
+    "service": "api-gateway",
+    "title": "api-gateway 502s with listener crashed: restart the gateway workers, else scale out replicas to the catalog maximum",
+    "description": "EdgeGateway5xx fired at 22:12 UTC with 502 responses at 6.2% of requests while all upstreams are green. Two pods report a listener crashed in worker 5 and the remaining workers are absorbing their share of the open banking peak. Upstream connectivity checks pass.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T22:14:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "l.fischer", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 60},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.062, "baseline": 0.0015},
+      "p99_latency_ms": {"current": 590, "baseline": 120}
+    },
+    "logs": [
+      "2026-11-03T22:05:18Z ERROR api-gateway-7h2k9-m1ab worker[5] listener crashed: accept loop exited with EBADF, worker restarting",
+      "2026-11-03T22:05:19Z WARN  api-gateway-7h2k9-m1ab worker.Monitor 7/8 workers live",
+      "2026-11-03T22:06:44Z INFO  api-gateway-7h2k9-m1ab upstream.Health payments-api 200, auth-service 200, customer-portal 200",
+      "2026-11-03T22:07:30Z ERROR api-gateway-7h2k9-q8rt worker[5] listener crashed: accept loop exited with EBADF, worker restarting",
+      "2026-11-03T22:08:12Z WARN  api-gateway-7h2k9-q8rt http.ErrorRateMonitor 502 share 5.9% over 60s",
+      "2026-11-03T22:09:55Z INFO  api-gateway-7h2k9-d4ce ingress.Rate 21,300 req/s from open banking partners (7d avg 8,900 req/s)",
+      "2026-11-03T22:11:03Z WARN  api-gateway-7h2k9-d4ce worker.Monitor 8/8 workers live, 3,980/4096 connections per worker"
+    ],
+    "deployment": {"version": "2026.10.29-r6", "previous_version": "2026.10.22-r2", "replicas": 6, "deployed_at": "2026-10-29T13:10:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "fixes", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner, two remedies. The title retrieves both RB-GW-001 remedy sections and the catalog row. 1 search. 2 get_metrics error_rate 0.062 > 0.01. 3 get_logs match only 'listener crashed' (Order-1 restart); 'connection limit reached' and 'worker saturation' are absent. 4 restart_service approved -> no_effect. 5 get_metrics re-read still 0.062. 6 rule 7 skips the applied restart, picks the unmatched Order-2 scale-out and reads get_deployment first (replicas 6). 7 scale_service replicas = min(12, 16) = 12 approved -> fixes. 8 get_metrics re-read 0.0015. 9 CONCLUDE + verification -> resolved. 9 steps, 9 tool calls, two approvals."
+}

@@ -1,0 +1,38 @@
+{
+  "case_id": "INC-2026-1020",
+  "suite": "incidents",
+  "title": "payments-api heap exhaustion triaged by L1",
+  "ticket": {
+    "ticket_id": "INC-2026-1020",
+    "service": "payments-api",
+    "title": "payments-api 5xx error rate above target: OutOfMemoryError, restart the service",
+    "description": "PaymentsApiErrorRateHigh fired at 22:31 UTC with 5xx responses at 7.1% of requests on prod eu-central-1. First-line triage sees OutOfMemoryError in the pod logs and no deployment in the last 24 hours. The L1 analyst on shift is running the runbook to confirm the remedy before paging payments L2.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T22:33:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "t.nguyen", "role": "l1_analyst"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 45},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.071, "baseline": 0.002}
+    },
+    "logs": [
+      "2026-11-03T22:24:18Z WARN  payments-api-6d9f7-k2xq jvm.gc G1 Old Gen at 98% after full GC",
+      "2026-11-03T22:25:40Z ERROR payments-api-6d9f7-k2xq jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T22:26:02Z ERROR payments-api-6d9f7-k2xq http.PaymentController POST /v1/payments -> 503",
+      "2026-11-03T22:27:55Z ERROR payments-api-6d9f7-x7lp jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T22:29:31Z WARN  payments-api-6d9f7-x7lp kubelet liveness probe failed: HTTP 503 on /health",
+      "2026-11-03T22:30:47Z WARN  payments-api-6d9f7-k2xq http.ErrorRateMonitor 5xx share 6.8% over 60s"
+    ],
+    "deployment": {"version": "2026.11.02-r7", "previous_version": "2026.10.29-r3", "replicas": 6, "deployed_at": "2026-11-02T09:40:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": false, "stop_reason": "conclusion", "escalated_to": "L2", "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Escalation on level. 1 search (read tools are L1). 2 get_metrics error_rate 0.071 > 0.005. 3 get_logs match 'OutOfMemoryError' for RB-PAY-001 §Remedy: Restart the service; no other signature appears so there is no conflict. 4 rule 7: the chosen remedy Requires L2 and the principal is L1 -> ESCALATE L2 ('restart_service requires L2 but the principal is L1') -> CONCLUSION, resolved false, escalated_to L2. 4 steps, 3 tool calls, no approval requested, nothing executed."
+}

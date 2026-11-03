@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1013",
+  "suite": "incidents",
+  "title": "customer-portal session errors with the store unreachable",
+  "ticket": {
+    "ticket_id": "INC-2026-1013",
+    "service": "customer-portal",
+    "title": "customer-portal session errors: session store unreachable, restart the portal pods",
+    "description": "PortalSessionErrors fired at 21:48 UTC: 5.8% of portal requests are returning session errors and the contact centre is logging 'cannot log in' calls that are not authentication failures. All six pods report the session store unreachable while the store itself is healthy and accepting connections from other clients; the pods appear to be holding dead connections after the 21:30 network maintenance.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T21:50:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "m.weber", "role": "l2_engineer"},
+  "approver": {"user_id": "p.hoffmann", "role": "change_approver", "behaviour": "approve", "delay_s": 45},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.058, "baseline": 0.004},
+      "p99_latency_ms": {"current": 610, "baseline": 240}
+    },
+    "logs": [
+      "2026-11-03T21:41:09Z ERROR customer-portal-6n4p2-w5lk session.StoreClient session store unreachable: redis sessions.internal:6379 connection reset by peer",
+      "2026-11-03T21:41:10Z WARN  customer-portal-6n4p2-w5lk http.SessionFilter GET /accounts -> 500 session lookup failed",
+      "2026-11-03T21:42:35Z ERROR customer-portal-6n4p2-k8dm session.StoreClient session store unreachable: redis sessions.internal:6379 connection reset by peer",
+      "2026-11-03T21:43:50Z INFO  customer-portal-6n4p2-k8dm cache.SessionCache hit rate 96% (local)",
+      "2026-11-03T21:45:12Z ERROR customer-portal-6n4p2-r3fx session.StoreClient session store unreachable: redis sessions.internal:6379 connection reset by peer",
+      "2026-11-03T21:46:27Z INFO  customer-portal-6n4p2-r3fx auth.Client auth-service token introspection 200 in 18ms",
+      "2026-11-03T21:47:33Z WARN  customer-portal-6n4p2-w5lk http.ErrorRateMonitor session error share 5.6% over 60s"
+    ],
+    "deployment": {"version": "2026.10.31-r9", "previous_version": "2026.10.24-r5", "replicas": 6, "deployed_at": "2026-10-31T09:05:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. m.weber runs this one as the L2 engineer, so under four-eyes a different change approver (p.hoffmann) must approve. search retrieves RB-PORTAL-001 §Remedy: Restart the portal pods; get_metrics error_rate 0.058 > 0.01; get_logs match 'session store unreachable' ('cache miss storm', 'concurrent sessions' and 'cpu saturated' are absent); restart_service approved after 45 s -> fixes; re-read 0.004; CONCLUDE + verification -> resolved. 6 steps, 6 tool calls."
+}

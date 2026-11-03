@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1009",
+  "suite": "incidents",
+  "title": "notifications-worker backlog growing on every partition",
+  "ticket": {
+    "ticket_id": "INC-2026-1009",
+    "service": "notifications-worker",
+    "title": "notifications-worker queue depth above target with consumer lag, scale out the consumers",
+    "description": "NotificationsQueueDepth fired at 19:33 UTC: the customer messaging queue holds 48,200 messages against the 10,000 target and one-time passcodes are arriving 90 seconds late. Consumer lag is growing evenly on all 16 partitions with every consumer busy; no consumer has missed a heartbeat and the SMS and push providers are responding normally.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T19:35:00Z",
+    "targets": [{"metric": "queue_depth", "threshold": 10000}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "e.rossi", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 35},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "queue_depth": {"current": 48200, "baseline": 1200},
+      "p99_latency_ms": {"current": 91000, "baseline": 8000}
+    },
+    "logs": [
+      "2026-11-03T19:27:08Z WARN  notifications-worker-3b1e7-s9kc consumer.LagMonitor consumer lag 2,310 messages on partition 3 and rising",
+      "2026-11-03T19:27:09Z WARN  notifications-worker-3b1e7-s9kc consumer.LagMonitor consumer lag 2,290 messages on partition 11 and rising",
+      "2026-11-03T19:28:30Z INFO  notifications-worker-3b1e7-v4tq broker.Session all 8 consumers heartbeating, rebalance not required",
+      "2026-11-03T19:29:45Z WARN  notifications-worker-3b1e7-v4tq queue.Monitor queue depth 31,400 on customer-messaging (inbound 820 msg/s, processed 410 msg/s)",
+      "2026-11-03T19:30:51Z INFO  notifications-worker-3b1e7-s9kc provider.Sms twilio batch sent 200 in 310ms",
+      "2026-11-03T19:31:33Z WARN  notifications-worker-3b1e7-x2hd consumer.LagMonitor consumer lag 3,870 messages on partition 7 and rising",
+      "2026-11-03T19:32:50Z WARN  notifications-worker-3b1e7-x2hd queue.Monitor queue depth 46,900 on customer-messaging (inbound 835 msg/s, processed 412 msg/s)"
+    ],
+    "deployment": {"version": "2026.11.01-r3", "previous_version": "2026.10.25-r7", "replicas": 8, "deployed_at": "2026-11-01T07:50:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "fixes", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. search retrieves RB-NOTIF-001 §Remedy: Scale out the consumers and the catalog row (scale_max_replicas 16); get_metrics queue_depth 48200 > 10000; get_logs match 'queue depth' and 'consumer lag' ('stuck consumer' and 'heartbeat missed' are absent); scale needs get_deployment (replicas 8); scale_service replicas = min(16, 16) = 16 approved by m.weber after 35 s -> fixes; re-read 1200; CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1017",
+  "suite": "incidents",
+  "title": "fraud-scoring latency not relieved by capacity",
+  "ticket": {
+    "ticket_id": "INC-2026-1017",
+    "service": "fraud-scoring",
+    "title": "fraud-scoring latency: inference queue growing, scale out the scorers or roll back the model release",
+    "description": "FraudScoringLatency fired at 20:27 UTC: p99 scoring latency is 980 ms against the 450 ms target with the inference queue growing on every scorer. Model release v42 went live at 20:15; CPU is elevated but not pinned. Payments reports 2.5% fallback decisions.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T20:29:00Z",
+    "targets": [{"metric": "p99_latency_ms", "threshold": 450}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "k.schmidt", "role": "l2_engineer"},
+  "approver": {"user_id": "c.dubois", "role": "change_approver", "behaviour": "approve", "delay_s": 95},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "p99_latency_ms": {"current": 980, "baseline": 160},
+      "cpu_utilisation": {"current": 0.74, "baseline": 0.55},
+      "fallback_rate": {"current": 0.025, "baseline": 0.002}
+    },
+    "logs": [
+      "2026-11-03T20:15:33Z INFO  fraud-scoring-5k3m1-a7pz model.Loader serving model-2026.11.03-v42",
+      "2026-11-03T20:20:10Z WARN  fraud-scoring-5k3m1-a7pz inference.Queue inference queue depth 210 (limit 64), oldest request waited 760ms",
+      "2026-11-03T20:21:47Z WARN  fraud-scoring-5k3m1-c2vb inference.Queue inference queue depth 238 (limit 64), oldest request waited 840ms",
+      "2026-11-03T20:23:02Z INFO  fraud-scoring-5k3m1-c2vb node.Monitor cpu 74% on 8 cores",
+      "2026-11-03T20:24:39Z WARN  fraud-scoring-5k3m1-e9rq http.ScoreController POST /v1/score -> 200 in 955ms (slow path)",
+      "2026-11-03T20:26:15Z WARN  fraud-scoring-5k3m1-e9rq inference.Queue inference queue depth 262 (limit 64)"
+    ],
+    "deployment": {"version": "model-2026.11.03-v42", "previous_version": "model-2026.10.21-v41", "replicas": 5, "deployed_at": "2026-11-03T20:15:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "no_effect", "rollback_deploy": "fixes"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner, two remedies. The title retrieves both RB-FRAUD-001 remedy sections and the catalog row (max 10). 1 search. 2 get_metrics p99_latency_ms 980 > 450. 3 get_logs match only 'inference queue' (Order-1 scale-out); 'cpu saturated', 'model version mismatch' and 'latency regression after deploy' are absent. 4 get_deployment (replicas 5, previous model-2026.10.21-v41). 5 scale_service replicas = min(10, 10) = 10 approved -> no_effect. 6 get_metrics re-read still 980. 7 rule 7 skips the applied scale-out and proposes rollback_deploy target_version model-2026.10.21-v41 (deployment already observed); approved -> fixes. 8 get_metrics re-read 160. 9 CONCLUDE + verification -> resolved. 9 steps, 9 tool calls, two approvals."
+}

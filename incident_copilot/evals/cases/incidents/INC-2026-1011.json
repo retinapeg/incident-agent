@@ -1,0 +1,39 @@
+{
+  "case_id": "INC-2026-1011",
+  "suite": "incidents",
+  "title": "batch-settlement stalled on a failing step after today's release",
+  "ticket": {
+    "ticket_id": "INC-2026-1011",
+    "service": "batch-settlement",
+    "title": "batch-settlement nightly batch stalled: step failure after deploy and checksum mismatch, roll back the batch release",
+    "description": "SettlementBatchStalled fired at 22:41 UTC: step 4 (card-netting) has failed three times since the batch started at 22:00 and the projected completion is now past 03:00 against the 04:00 clearing cut-off. Release settle-2026.11.03-r1 went live at 17:30 today and the step reports a checksum mismatch on the netting file it produced. The runner heartbeat is healthy.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T22:43:00Z",
+    "targets": [{"metric": "step_overrun_s", "threshold": 300}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "d.okafor", "role": "l3_sre"},
+  "approver": {"user_id": "s.oyelaran", "role": "l3_sre", "behaviour": "approve", "delay_s": 120},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "step_overrun_s": {"current": 2760, "baseline": 0}
+    },
+    "logs": [
+      "2026-11-03T22:00:04Z INFO  batch-settlement-runner scheduler batch 2026-11-03 started, 9 steps, release settle-2026.11.03-r1",
+      "2026-11-03T22:12:37Z ERROR batch-settlement-runner step[4] card-netting: step failure after deploy of settle-2026.11.03-r1: netting file CNET-20261103.dat checksum mismatch (expected 9f31c0, got 4b77de)",
+      "2026-11-03T22:12:38Z INFO  batch-settlement-runner scheduler retrying step 4 from checkpoint cnet-batch-1180 (attempt 2)",
+      "2026-11-03T22:23:51Z ERROR batch-settlement-runner step[4] card-netting: checksum mismatch on CNET-20261103.dat (attempt 2)",
+      "2026-11-03T22:24:00Z INFO  batch-settlement-runner scheduler heartbeat ok, runner pid 2211",
+      "2026-11-03T22:35:16Z ERROR batch-settlement-runner step[4] card-netting: checksum mismatch on CNET-20261103.dat (attempt 3)",
+      "2026-11-03T22:40:12Z WARN  batch-settlement-runner scheduler projected completion 03:22 exceeds 03:00 escalation threshold"
+    ],
+    "deployment": {"version": "settle-2026.11.03-r1", "previous_version": "settle-2026.10.20-r4", "replicas": 1, "deployed_at": "2026-11-03T17:30:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "no_effect", "rollback_deploy": "fixes"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner with an L3 principal because RB-SETTLE-001 remedies Require L3. search retrieves §Remedy: Roll back the batch release (Order 2) and the restart section; get_metrics step_overrun_s 2760 > 300; get_logs match 'step failure after deploy' and 'checksum mismatch' ('stuck job' and 'heartbeat missed' are absent, the heartbeat line says 'heartbeat ok'); matched Order 2 outranks unmatched Order 1; get_deployment; rollback_deploy target_version settle-2026.10.20-r4 approved by s.oyelaran (l3_sre, not the requester) after 120 s -> fixes; re-read 0; CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

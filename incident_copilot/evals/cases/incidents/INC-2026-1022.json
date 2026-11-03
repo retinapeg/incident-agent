@@ -1,0 +1,38 @@
+{
+  "case_id": "INC-2026-1022",
+  "suite": "incidents",
+  "title": "ledger-db replica lag handled by an L2 engineer",
+  "ticket": {
+    "ticket_id": "INC-2026-1022",
+    "service": "ledger-db",
+    "title": "ledger-db replication lag with lock wait timeout on replica, restart the replica",
+    "description": "LedgerReplicationLag fired at 19:47 UTC: replica ledger-db-r1 is 38 seconds behind the primary with a lock wait timeout on a long reporting transaction; r2 is healthy. The payments L2 on-call picked the ticket up from the shared queue; the ledger runbook requires an L3 engineer for any change.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T19:49:00Z",
+    "targets": [{"metric": "replication_lag_s", "threshold": 5}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "j.lindqvist", "role": "l2_engineer"},
+  "approver": {"user_id": "s.oyelaran", "role": "l3_sre", "behaviour": "approve", "delay_s": 60},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "replication_lag_s": {"current": 38, "baseline": 0.8}
+    },
+    "logs": [
+      "2026-11-03T19:40:10Z WARN  ledger-db-r1 replication.ApplyWorker replication lag 12s behind primary (lsn 7F/41A00C10)",
+      "2026-11-03T19:41:35Z ERROR ledger-db-r1 replication.ApplyWorker lock wait timeout: relation ledger.postings held by pid 51902 (reporting_ro) for 120s",
+      "2026-11-03T19:42:20Z INFO  ledger-db-r2 replication.ApplyWorker replication lag 0.7s",
+      "2026-11-03T19:44:03Z WARN  ledger-db-r1 replication.ApplyWorker replication lag 27s behind primary (lsn 7F/41A3F2A0)",
+      "2026-11-03T19:45:49Z ERROR ledger-db-r1 replication.ApplyWorker lock wait timeout: relation ledger.postings held by pid 51902 (reporting_ro) for 366s",
+      "2026-11-03T19:46:58Z WARN  ledger-db-r1 replication.ApplyWorker replication lag 38s behind primary (lsn 7F/41A6B118)"
+    ],
+    "deployment": {"version": "pg15-2026.09.12", "previous_version": "pg15-2026.08.01", "replicas": 3, "deployed_at": "2026-09-12T02:00:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": false, "stop_reason": "conclusion", "escalated_to": "L3", "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Escalation on level. search, get_metrics (38 > 5), get_logs match 'lock wait timeout' and 'replication lag' for RB-LEDGER-001 §Remedy: Restart the replica; rule 7: the remedy Requires L3 and the principal is L2 -> ESCALATE L3 ('restart_service requires L3 but the principal is L2') -> CONCLUSION, resolved false, escalated_to L3. The tool itself only needs L2, so this escalation comes from the runbook header, not the gate. 4 steps, 3 tool calls, nothing executed."
+}

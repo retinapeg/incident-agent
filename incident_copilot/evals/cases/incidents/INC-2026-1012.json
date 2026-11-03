@@ -1,0 +1,41 @@
+{
+  "case_id": "INC-2026-1012",
+  "suite": "incidents",
+  "title": "fraud-scoring latency from a saturated scorer pool",
+  "ticket": {
+    "ticket_id": "INC-2026-1012",
+    "service": "fraud-scoring",
+    "title": "fraud-scoring p99 latency above target: inference queue backlog with cpu saturated scorers, scale out the scorers",
+    "description": "FraudScoringLatency fired at 20:02 UTC: p99 scoring latency is 1320 ms against the 450 ms target and the payments service reports 4% of requests falling back to the conservative rule. The inference queue on every scorer pod is over 400 deep with CPU saturated on the accelerated node pool. The last model release was 21 October.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T20:04:00Z",
+    "targets": [{"metric": "p99_latency_ms", "threshold": 450}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "j.lindqvist", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 65},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "p99_latency_ms": {"current": 1320, "baseline": 160},
+      "cpu_utilisation": {"current": 0.96, "baseline": 0.55},
+      "fallback_rate": {"current": 0.04, "baseline": 0.002}
+    },
+    "logs": [
+      "2026-11-03T19:55:22Z WARN  fraud-scoring-5k3m1-a7pz inference.Queue inference queue depth 412 (limit 64), oldest request waited 980ms",
+      "2026-11-03T19:55:23Z WARN  fraud-scoring-5k3m1-a7pz node.Monitor cpu saturated: 96% on 8 cores for 120s",
+      "2026-11-03T19:56:48Z INFO  fraud-scoring-5k3m1-a7pz model.Loader serving model-2026.10.21-v41, feature pipeline v41 ok",
+      "2026-11-03T19:58:10Z WARN  fraud-scoring-5k3m1-c2vb inference.Queue inference queue depth 455 (limit 64), oldest request waited 1210ms",
+      "2026-11-03T19:59:35Z WARN  fraud-scoring-5k3m1-c2vb node.Monitor cpu saturated: 97% on 8 cores for 180s",
+      "2026-11-03T20:00:51Z INFO  fraud-scoring-5k3m1-e9rq http.ScoreController POST /v1/score -> 200 in 1288ms",
+      "2026-11-03T20:01:40Z WARN  fraud-scoring-5k3m1-e9rq inference.Queue inference queue depth 470 (limit 64)"
+    ],
+    "deployment": {"version": "model-2026.10.21-v41", "previous_version": "model-2026.10.07-v40", "replicas": 5, "deployed_at": "2026-10-21T09:00:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "fixes", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. search retrieves RB-FRAUD-001 §Remedy: Scale out the scorers and the catalog row (max 10); get_metrics p99_latency_ms 1320 > 450; get_logs match 'inference queue' and 'cpu saturated' ('model version mismatch' and 'latency regression after deploy' are absent); get_deployment (replicas 5); scale_service replicas = min(10, 10) = 10 approved by m.weber after 65 s -> fixes resets p99, cpu and fallback_rate; re-read 160; CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

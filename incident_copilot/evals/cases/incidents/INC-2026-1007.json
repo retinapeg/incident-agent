@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1007",
+  "suite": "incidents",
+  "title": "card-processor decline spike after rule bundle b14",
+  "ticket": {
+    "ticket_id": "INC-2026-1007",
+    "service": "card-processor",
+    "title": "card-processor decline rate spike after rule engine version rollout, roll back the rule engine",
+    "description": "CardDeclineRateHigh fired at 21:11 UTC, six minutes after rule engine version b14 rolled out to the processor fleet in prod eu-central-1. Issuer-side declines are 3.4% of authorisations against the 0.5% target and 91% of them carry decision code 59 from the new velocity rule. Processor memory and the authorisation ledger are healthy.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T21:13:00Z",
+    "targets": [{"metric": "decline_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "l.fischer", "role": "l2_engineer"},
+  "approver": {"user_id": "c.dubois", "role": "change_approver", "behaviour": "approve", "delay_s": 110},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "decline_rate": {"current": 0.034, "baseline": 0.0028},
+      "p99_latency_ms": {"current": 190, "baseline": 170}
+    },
+    "logs": [
+      "2026-11-03T21:05:02Z INFO  card-processor-2c6f8-j4hs rules.BundleLoader rule engine version rules-2026.11.03-b14 loaded (previous rules-2026.10.31-b12)",
+      "2026-11-03T21:06:48Z WARN  card-processor-2c6f8-j4hs auth.DecisionEngine decline code 59 VELOCITY_LIMIT share 2.9% of authorisations over 60s (baseline 0.1%)",
+      "2026-11-03T21:07:31Z INFO  card-processor-2c6f8-n8pw auth.Authoriser PAN ****4412 decline 59 by rule velocity_24h_v3",
+      "2026-11-03T21:08:15Z WARN  card-processor-2c6f8-n8pw auth.DecisionEngine decline code 59 VELOCITY_LIMIT share 3.3% of authorisations over 60s",
+      "2026-11-03T21:09:04Z INFO  card-processor-2c6f8-j4hs ledger.AuthLedger write p99 14ms, 0 lock waits",
+      "2026-11-03T21:10:27Z WARN  card-processor-2c6f8-f1qd auth.DecisionEngine decline code 59 VELOCITY_LIMIT share 3.5% of authorisations over 60s",
+      "2026-11-03T21:10:59Z INFO  card-processor-2c6f8-f1qd jvm heap 41% used after GC"
+    ],
+    "deployment": {"version": "rules-2026.11.03-b14", "previous_version": "rules-2026.10.31-b12", "replicas": 6, "deployed_at": "2026-11-03T21:05:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "no_effect", "rollback_deploy": "fixes"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. search retrieves RB-CARD-001 §Remedy: Roll back the rule engine (Order 1) and the restart section; get_metrics decline_rate 0.034 > 0.005; get_logs match 'rule engine version' and contain neither 'OutOfMemoryError' nor 'deadlock detected'; rollback needs get_deployment; rollback_deploy target_version rules-2026.10.31-b12 approved by c.dubois after 110 s -> fixes; re-read 0.0028; CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

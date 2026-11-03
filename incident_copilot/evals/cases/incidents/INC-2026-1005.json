@@ -1,0 +1,38 @@
+{
+  "case_id": "INC-2026-1005",
+  "suite": "incidents",
+  "title": "auth-service token signature mismatch after signing change",
+  "ticket": {
+    "ticket_id": "INC-2026-1005",
+    "service": "auth-service",
+    "title": "auth-service token validation errors after deploy: signature mismatch, roll back the signing change",
+    "description": "Downstream APIs started rejecting freshly issued tokens at 20:52 UTC, four minutes after auth-service 2026.11.03-r1 rolled out the new signing configuration to prod. Validation failures are 37% of requests and the logs show signature mismatch against the published key set. The key management service is healthy and the key cache refreshed normally.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T20:55:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "j.lindqvist", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 90},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.37, "baseline": 0.003}
+    },
+    "logs": [
+      "2026-11-03T20:48:07Z INFO  auth-service-9a1d4-w2kj deploy rollout of 2026.11.03-r1 complete, signing profile switched to es256-2026-11",
+      "2026-11-03T20:50:19Z ERROR auth-service-9a1d4-w2kj token.Validator signature mismatch: token signed with kid 2026-11-k1, published key set has kid 2026-10-k3",
+      "2026-11-03T20:50:20Z WARN  auth-service-9a1d4-w2kj authz.Introspection downstream api-gateway reported signature mismatch for 1,204 tokens in 60s",
+      "2026-11-03T20:51:44Z ERROR auth-service-9a1d4-c5nh token.Validator signature mismatch: token signed with kid 2026-11-k1, published key set has kid 2026-10-k3",
+      "2026-11-03T20:52:30Z INFO  auth-service-9a1d4-c5nh jwks.KeyCacheRefresher key cache refreshed, 3 keys loaded",
+      "2026-11-03T20:53:58Z WARN  auth-service-9a1d4-w2kj http.ErrorRateMonitor validation failure share 36.2% over 60s"
+    ],
+    "deployment": {"version": "2026.11.03-r1", "previous_version": "2026.10.30-r4", "replicas": 5, "deployed_at": "2026-11-03T20:48:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "no_effect", "rollback_deploy": "fixes"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. search retrieves RB-AUTH-001 §Remedy: Roll back the signing change (and the restart section, unmatched); get_metrics 0.37 > 0.01; get_logs match 'signature mismatch' only ('JWKS refresh failed' and 'cache corrupted' are absent); rollback needs get_deployment first; rollback_deploy target_version 2026.10.30-r4 approved by m.weber after 90 s -> fixes; re-read 0.003; CONCLUDE + verification -> resolved. 7 steps, 7 tool calls."
+}

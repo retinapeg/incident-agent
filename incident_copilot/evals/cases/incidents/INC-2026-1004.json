@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1004",
+  "suite": "incidents",
+  "title": "auth-service login failures after JWKS refresh failure",
+  "ticket": {
+    "ticket_id": "INC-2026-1004",
+    "service": "auth-service",
+    "title": "auth-service login failures: JWKS refresh failed, restart the auth pods",
+    "description": "AuthServiceLoginFailures fired at 20:21 UTC: 401/500 responses at 21% of login attempts across prod eu-central-1 and the mobile app is logging customers out. Every pod reports JWKS refresh failed against the key management service, which is healthy and serving keys to other clients. No auth-service release since 30 October.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T20:23:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.01}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "k.schmidt", "role": "l2_engineer"},
+  "approver": {"user_id": "c.dubois", "role": "change_approver", "behaviour": "approve", "delay_s": 40},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.21, "baseline": 0.003},
+      "p99_latency_ms": {"current": 260, "baseline": 140}
+    },
+    "logs": [
+      "2026-11-03T20:14:05Z ERROR auth-service-8f2c1-a1bq jwks.KeyCacheRefresher JWKS refresh failed: kid 2026-10-k3 not found in cached key set",
+      "2026-11-03T20:14:06Z WARN  auth-service-8f2c1-a1bq token.Validator rejecting token: no key for kid 2026-10-k3",
+      "2026-11-03T20:15:30Z ERROR auth-service-8f2c1-d7mx jwks.KeyCacheRefresher JWKS refresh failed: kid 2026-10-k3 not found in cached key set",
+      "2026-11-03T20:16:12Z INFO  auth-service-8f2c1-d7mx kms.Client GET https://kms.internal/.well-known/jwks.json -> 200 in 41ms",
+      "2026-11-03T20:17:48Z ERROR auth-service-8f2c1-a1bq http.LoginController POST /v2/login -> 500 token issuance failed",
+      "2026-11-03T20:18:59Z ERROR auth-service-8f2c1-p3rt jwks.KeyCacheRefresher JWKS refresh failed: kid 2026-10-k3 not found in cached key set",
+      "2026-11-03T20:20:33Z WARN  auth-service-8f2c1-p3rt http.ErrorRateMonitor login failure share 19.6% over 60s"
+    ],
+    "deployment": {"version": "2026.10.30-r4", "previous_version": "2026.10.27-r1", "replicas": 5, "deployed_at": "2026-10-30T11:20:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. search retrieves RB-AUTH-001 §Remedy: Restart the auth pods; get_metrics error_rate 0.21 > 0.01; get_logs match 'JWKS refresh failed' (neither 'signature mismatch' nor 'issuer regression after deploy' appears, so the rollback stays unmatched); restart_service approved by c.dubois after 40 s -> fixes; re-read 0.003; CONCLUDE + verification -> resolved. 6 steps, 6 tool calls."
+}

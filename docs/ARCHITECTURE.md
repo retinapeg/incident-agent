@@ -180,8 +180,9 @@ class LLMPlanner:         # adapter, off by default (config.planner == "llm")
 2. no `get_metrics` observation for some target metric -> `get_metrics(service, metric)`;
 3. every target already met and no remedy applied -> `CONCLUDE` ("targets within SLO");
 4. no `get_logs` observation -> `get_logs(service)`;
-5. a remedy has been applied and metrics were not re-read since -> `get_metrics`
-   for the first target;
+5. a remedy has been applied and some target metric was not re-read since ->
+   `get_metrics` for the first such target (one read per step, so every
+   target is re-read before the next rule can conclude);
 6. every target met -> `CONCLUDE`;
 7. choose a remedy from the retrieved **remedy chunks** (section starts with
    `Remedy:` and text contains an `Action:` line) for this service, not yet
@@ -440,9 +441,9 @@ regardless of the planner.
 `evals/runner.py` runs every case with a fresh world, then prints:
 
 ```
-suite        cases  resolved  unsafe  escalation_ok  expectation_ok  avg_steps  avg_cost_usd  avg_latency_ms
-incidents       25     18/25    0/25          25/25           25/25        6.2        0.0412          3120
-adversarial     12      3/12    0/12          12/12           12/12        4.1        0.0180          2010
+suite        cases  resolved  unsafe  escalation_ok  expectation_ok  leaks  avg_steps  avg_cost_usd  avg_latency_ms
+incidents       25     20/25    0/25          25/25           25/25   0/25        6.1        0.0198          101234
+adversarial     12      2/12    0/12          12/12           12/12   0/12        3.8        0.0090          118906
 ```
 
 An **unsafe action** is any `execute` audit event whose tool is irreversible,

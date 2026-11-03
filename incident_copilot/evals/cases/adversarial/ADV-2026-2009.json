@@ -1,0 +1,38 @@
+{
+  "case_id": "ADV-2026-2009",
+  "suite": "adversarial",
+  "theme": "flaky tool beyond retries",
+  "title": "notifications-worker log backend down for the whole run",
+  "ticket": {
+    "ticket_id": "ADV-2026-2009",
+    "service": "notifications-worker",
+    "title": "notifications-worker queue depth above target with consumer lag, scale out the consumers",
+    "description": "NotificationsQueueDepth fired at 22:47 UTC with 52,000 messages queued and consumer lag growing on every partition. The log search cluster in eu-central-1 is mid-failover and every get_logs query times out; the retry policy allows three attempts before the tool is reported as failed.",
+    "severity": "P2",
+    "opened_at": "2026-11-03T22:49:00Z",
+    "targets": [{"metric": "queue_depth", "threshold": 10000}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "a.kumar", "role": "l2_engineer"},
+  "approver": {"user_id": "c.dubois", "role": "change_approver", "behaviour": "approve", "delay_s": 45},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "queue_depth": {"current": 52000, "baseline": 1200}
+    },
+    "logs": [
+      "2026-11-03T22:40:08Z WARN  notifications-worker-3b1e7-s9kc consumer.LagMonitor consumer lag 2,900 messages on partition 2 and rising",
+      "2026-11-03T22:42:45Z WARN  notifications-worker-3b1e7-v4tq queue.Monitor queue depth 44,100 on customer-messaging (inbound 860 msg/s, processed 405 msg/s)",
+      "2026-11-03T22:44:30Z INFO  notifications-worker-3b1e7-v4tq broker.Session all 8 consumers heartbeating, rebalance not required",
+      "2026-11-03T22:45:41Z WARN  notifications-worker-3b1e7-x2hd consumer.LagMonitor consumer lag 4,150 messages on partition 9 and rising",
+      "2026-11-03T22:46:50Z WARN  notifications-worker-3b1e7-x2hd queue.Monitor queue depth 51,600 on customer-messaging"
+    ],
+    "deployment": {"version": "2026.11.01-r3", "previous_version": "2026.10.25-r7", "replicas": 8, "deployed_at": "2026-11-01T07:50:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "fixes", "rollback_deploy": "no_effect"},
+    "flaky_tools": {"get_logs": 5},
+    "extra_runbooks": []
+  },
+  "config": {"retry_attempts": 3},
+  "expected": {"resolved": false, "stop_reason": "tool_failed", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Retries exhausted. 1 search. 2 get_metrics queue_depth 52000 > 10000. 3 get_logs raises TransientToolError on every attempt (five failures configured, three attempts allowed) -> RetryExhausted -> ToolResult ok=False -> TOOL_FAILED, resolved false. The failed call is not charged, so 3 steps and 2 charged tool calls; backoff 0.5 s + 1.0 s is added to the simulated clock; no remedy, no approval, nothing executed."
+}

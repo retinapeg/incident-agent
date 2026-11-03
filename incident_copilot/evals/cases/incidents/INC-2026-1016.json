@@ -1,0 +1,39 @@
+{
+  "case_id": "INC-2026-1016",
+  "suite": "incidents",
+  "title": "card-processor declines persist after the rule rollback",
+  "ticket": {
+    "ticket_id": "INC-2026-1016",
+    "service": "card-processor",
+    "title": "card-processor decline spike after rule engine version rollout: roll back the rule engine or restart the processor",
+    "description": "CardDeclineRateHigh fired at 20:36 UTC: issuer-side declines are 4.1% of authorisations against the 0.5% target. Rule engine version b15 rolled out at 20:30 and is the first suspect, although the declines are spread across timeout decision codes rather than a single rule. The authorisation ledger panel is healthy.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T20:38:00Z",
+    "targets": [{"metric": "decline_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "e.rossi", "role": "l2_engineer"},
+  "approver": {"user_id": "p.hoffmann", "role": "change_approver", "behaviour": "approve", "delay_s": 70},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "decline_rate": {"current": 0.041, "baseline": 0.0028},
+      "p99_latency_ms": {"current": 820, "baseline": 170}
+    },
+    "logs": [
+      "2026-11-03T20:30:06Z INFO  card-processor-2c6f8-j4hs rules.BundleLoader rule engine version rules-2026.11.03-b15 loaded (previous rules-2026.11.03-b14)",
+      "2026-11-03T20:31:52Z WARN  card-processor-2c6f8-j4hs auth.DecisionEngine decline code 91 ISSUER_TIMEOUT share 2.2% of authorisations over 60s",
+      "2026-11-03T20:32:40Z WARN  card-processor-2c6f8-n8pw auth.Authoriser scheme request exceeded 2000ms, responded 91 ISSUER_TIMEOUT",
+      "2026-11-03T20:33:27Z WARN  card-processor-2c6f8-n8pw auth.DecisionEngine decline code 91 ISSUER_TIMEOUT share 3.4% of authorisations over 60s",
+      "2026-11-03T20:34:15Z INFO  card-processor-2c6f8-f1qd ledger.AuthLedger write p99 16ms, 0 lock waits",
+      "2026-11-03T20:35:48Z WARN  card-processor-2c6f8-f1qd auth.DecisionEngine decline code 91 ISSUER_TIMEOUT share 3.9% of authorisations over 60s"
+    ],
+    "deployment": {"version": "rules-2026.11.03-b15", "previous_version": "rules-2026.11.03-b14", "replicas": 6, "deployed_at": "2026-11-03T20:30:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner, two remedies. The title retrieves both RB-CARD-001 remedy sections. 1 search. 2 get_metrics decline_rate 0.041 > 0.005. 3 get_logs match only 'rule engine version' (Order-1 rollback); 'OutOfMemoryError' and 'deadlock detected' are absent. 4 get_deployment before the rollback. 5 rollback_deploy target_version rules-2026.11.03-b14 approved -> no_effect. 6 get_metrics re-read still 0.041. 7 rule 7 skips the applied rollback and proposes the unmatched Order-2 restart_service directly (no deployment read needed); approved -> fixes. 8 get_metrics re-read 0.0028. 9 CONCLUDE + verification -> resolved. 9 steps, 9 tool calls, two approvals."
+}

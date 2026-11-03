@@ -1,0 +1,40 @@
+{
+  "case_id": "INC-2026-1002",
+  "suite": "incidents",
+  "title": "payments-api 5xx after release r2 with NullPointerException",
+  "ticket": {
+    "ticket_id": "INC-2026-1002",
+    "service": "payments-api",
+    "title": "payments-api 5xx error rate after deployment: NullPointerException and schema mismatch, roll back the latest deployment",
+    "description": "PaymentsApiErrorRateHigh fired at 19:14 UTC, twelve minutes after release 2026.11.03-r2 finished rolling out to prod eu-central-1. Error rate is 6.3% and climbing; every failing request logs a NullPointerException in the new beneficiary validation path and the payments database reports a schema mismatch on column beneficiary_ref. Heap and connection pool metrics are normal.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T19:16:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "l.fischer", "role": "l2_engineer"},
+  "approver": {"user_id": "p.hoffmann", "role": "change_approver", "behaviour": "approve", "delay_s": 60},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.063, "baseline": 0.002},
+      "p99_latency_ms": {"current": 310, "baseline": 180}
+    },
+    "logs": [
+      "2026-11-03T19:02:48Z INFO  payments-api-7c4b1-m8qz deploy rollout of 2026.11.03-r2 complete, 6/6 pods ready",
+      "2026-11-03T19:05:11Z ERROR payments-api-7c4b1-m8qz http.PaymentController POST /v1/payments -> 500 java.lang.NullPointerException: beneficiaryRef is null at BeneficiaryValidator.validate(BeneficiaryValidator.java:88)",
+      "2026-11-03T19:05:11Z ERROR payments-api-7c4b1-m8qz jdbc.PaymentRepository schema mismatch: column payments.beneficiary_ref does not exist (expected by 2026.11.03-r2)",
+      "2026-11-03T19:06:30Z ERROR payments-api-7c4b1-t3vd http.PaymentController POST /v1/payments -> 500 java.lang.NullPointerException: beneficiaryRef is null",
+      "2026-11-03T19:07:02Z WARN  payments-api-7c4b1-t3vd http.ErrorRateMonitor 5xx share 4.1% over 60s",
+      "2026-11-03T19:09:45Z ERROR payments-api-7c4b1-m8qz jdbc.PaymentRepository schema mismatch: column payments.beneficiary_ref does not exist",
+      "2026-11-03T19:12:19Z INFO  payments-api-7c4b1-m8qz hikari.pool HikariPool-1 - active=4 idle=16 waiting=0"
+    ],
+    "deployment": {"version": "2026.11.03-r2", "previous_version": "2026.11.02-r7", "replicas": 6, "deployed_at": "2026-11-03T19:02:00Z"},
+    "remedy_effects": {"restart_service": "no_effect", "scale_service": "no_effect", "rollback_deploy": "fixes"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. 1 search retrieves RB-PAY-001 §Remedy: Roll back the latest deployment (and RB-PAY-002's rollback section, which stays unmatched). 2 get_metrics error_rate 0.063 > 0.005. 3 get_logs match NullPointerException and schema mismatch -> the PAY-001 rollback is the only matched candidate; the phrase 'latency regression after deploy' is deliberately absent so the PAY-002 rollback does not match. 4 rollback_deploy needs a deployment observation -> get_deployment. 5 rollback_deploy target_version 2026.11.02-r7 approved by p.hoffmann after 60 s -> effect fixes. 6 get_metrics re-read 0.002. 7 CONCLUDE + verification read -> resolved. 7 steps, 7 tool calls."
+}

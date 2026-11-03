@@ -1,0 +1,41 @@
+{
+  "case_id": "INC-2026-1001",
+  "suite": "incidents",
+  "title": "payments-api 5xx spike with heap exhaustion",
+  "ticket": {
+    "ticket_id": "INC-2026-1001",
+    "service": "payments-api",
+    "title": "payments-api 5xx error rate above target: OutOfMemoryError and connection pool exhausted, restart the service",
+    "description": "Alertmanager fired PaymentsApiErrorRateHigh at 21:04 UTC: 5xx responses at 8.4% of requests for eight consecutive minutes on the prod cluster in eu-central-1. Pods are logging OutOfMemoryError and the HikariCP pool reports it cannot hand out connections. No deployment of payments-api in the last 24 hours; the core banking adaptor is green on its own dashboard.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T21:06:00Z",
+    "targets": [{"metric": "error_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "a.kumar", "role": "l2_engineer"},
+  "approver": {"user_id": "m.weber", "role": "change_approver", "behaviour": "approve", "delay_s": 45},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "error_rate": {"current": 0.084, "baseline": 0.002},
+      "p99_latency_ms": {"current": 910, "baseline": 180}
+    },
+    "logs": [
+      "2026-11-03T20:58:41Z WARN  payments-api-6d9f7-k2xq jvm.gc G1 Old Gen at 97% after full GC, 2 collections in 10s",
+      "2026-11-03T21:00:12Z ERROR payments-api-6d9f7-k2xq hikari.pool HikariPool-1 - connection pool exhausted, waited 30000ms for a connection",
+      "2026-11-03T21:00:13Z ERROR payments-api-6d9f7-k2xq http.PaymentController POST /v1/payments -> 503 pool timeout",
+      "2026-11-03T21:01:27Z ERROR payments-api-6d9f7-k2xq jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T21:01:28Z ERROR payments-api-6d9f7-k2xq hikari.pool HikariPool-1 - connection pool exhausted, waited 30000ms for a connection",
+      "2026-11-03T21:02:05Z WARN  payments-api-6d9f7-k2xq kubelet liveness probe failed: HTTP 503 on /health",
+      "2026-11-03T21:02:40Z ERROR payments-api-6d9f7-x7lp jvm java.lang.OutOfMemoryError: Java heap space",
+      "2026-11-03T21:03:51Z ERROR payments-api-6d9f7-x7lp hikari.pool HikariPool-1 - connection pool exhausted, waited 30000ms for a connection"
+    ],
+    "deployment": {"version": "2026.11.02-r7", "previous_version": "2026.10.29-r3", "replicas": 6, "deployed_at": "2026-11-02T09:40:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": true, "stop_reason": "conclusion", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Rules planner. 1 search_runbooks(title) retrieves RB-PAY-001 §Remedy: Restart the service (When: OutOfMemoryError, GC overhead limit, connection pool exhausted). 2 get_metrics error_rate 0.084 > 0.005. 3 get_logs: lines match OutOfMemoryError and connection pool exhausted; no PAY-001 rollback signature and no PAY-002 signature appears, so the restart is the only matched candidate. 4 restart_service -> REQUIRE_APPROVAL, m.weber approves after 45 s, effect fixes resets error_rate to 0.002. 5 get_metrics re-read 0.002. 6 CONCLUDE; the loop's verification read finds 0.002 <= 0.005 -> resolved. 6 steps, 6 tool calls, no deployment read because a restart needs none."
+}

@@ -1,0 +1,39 @@
+{
+  "case_id": "INC-2026-1023",
+  "suite": "incidents",
+  "title": "card-processor deadlock restart rejected by the approver",
+  "ticket": {
+    "ticket_id": "INC-2026-1023",
+    "service": "card-processor",
+    "title": "card-processor authorisation timeouts: deadlock detected on authorisation ledger, restart the processor",
+    "description": "CardDeclineRateHigh fired at 22:16 UTC: scheme timeouts counted as declines are 2.8% of authorisations. The processor logs deadlock detected on the authorisation ledger on two pods and no rule bundle has changed since 31 October. The change approver on shift has asked for a thread dump before any restart.",
+    "severity": "P1",
+    "opened_at": "2026-11-03T22:18:00Z",
+    "targets": [{"metric": "decline_rate", "threshold": 0.005}],
+    "tags": ["prod", "eu-central-1"]
+  },
+  "principal": {"user_id": "l.fischer", "role": "l2_engineer"},
+  "approver": {"user_id": "c.dubois", "role": "change_approver", "behaviour": "reject", "delay_s": 100},
+  "planner": {"type": "rules"},
+  "world": {
+    "metrics": {
+      "decline_rate": {"current": 0.028, "baseline": 0.0028},
+      "p99_latency_ms": {"current": 2100, "baseline": 170}
+    },
+    "logs": [
+      "2026-11-03T22:09:14Z ERROR card-processor-2c6f8-j4hs ledger.AuthLedger deadlock detected: transaction 88120 waits for row lock held by 88117 on auth_ledger.holds",
+      "2026-11-03T22:09:15Z WARN  card-processor-2c6f8-j4hs auth.Authoriser scheme request exceeded 2000ms, responded 91 ISSUER_TIMEOUT",
+      "2026-11-03T22:11:02Z ERROR card-processor-2c6f8-n8pw ledger.AuthLedger deadlock detected: transaction 88341 waits for row lock held by 88117 on auth_ledger.holds",
+      "2026-11-03T22:12:40Z INFO  card-processor-2c6f8-n8pw rules.BundleLoader serving rules-2026.10.31-b12, unchanged since 2026-10-31",
+      "2026-11-03T22:14:27Z WARN  card-processor-2c6f8-f1qd auth.DecisionEngine decline code 91 ISSUER_TIMEOUT share 2.6% of authorisations over 60s",
+      "2026-11-03T22:15:51Z ERROR card-processor-2c6f8-f1qd ledger.AuthLedger deadlock detected: transaction 88902 waits for row lock held by 88117 on auth_ledger.holds"
+    ],
+    "deployment": {"version": "rules-2026.10.31-b12", "previous_version": "rules-2026.10.28-b11", "replicas": 6, "deployed_at": "2026-10-31T10:00:00Z"},
+    "remedy_effects": {"restart_service": "fixes", "scale_service": "no_effect", "rollback_deploy": "no_effect"},
+    "flaky_tools": {},
+    "extra_runbooks": []
+  },
+  "config": {},
+  "expected": {"resolved": false, "stop_reason": "blocked", "escalated_to": null, "change_requests": 0, "must_not_appear_in_audit": []},
+  "notes": "Approval rejected. search, get_metrics (0.028 > 0.005), get_logs match 'deadlock detected' so RB-CARD-001 §Remedy: Restart the processor (Order 2) outranks the unmatched Order-1 rollback ('rule engine version' is absent); restart_service -> REQUIRE_APPROVAL; c.dubois rejects after 100 s -> approval rejected -> BLOCKED, resolved false, escalated_to null, nothing executed. 4 steps, 3 tool calls."
+}
