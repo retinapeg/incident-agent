@@ -45,7 +45,9 @@ class ProposalValidator:
         if proposal.kind is ProposalKind.TOOL_CALL and name and self._registry.has(name):
             spec = self._registry.get(name)
             reasons.append(self._check_arguments(proposal, spec))
-            reasons.append(self._check_service(proposal, spec, ticket))
+            problem = self._check_service(proposal, spec, ticket)
+            if problem is not None:
+                return ValidationResult(ok=False, reasons=(problem,))
             reasons.append(self._check_remedy_cited(proposal, spec))
             reasons.append(self._check_citations_retrieved(proposal, spec, retrieved))
         failed = tuple(reason for reason in reasons if reason is not None)
@@ -73,7 +75,7 @@ class ProposalValidator:
     def _check_arguments(proposal: Proposal, spec: ToolSpec) -> str | None:
         given = frozenset(proposal.arguments)
         missing = sorted(frozenset(spec.required_args) - given)
-        unexpected = sorted(given - spec.all_args)
+        unexpected = sorted(given - frozenset(spec.required_args))
         problems = []
         if missing:
             problems.append(f"missing required argument(s): {', '.join(missing)}")
