@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import json
 import re
 import unittest
+from html import escape, unescape
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -13,6 +15,7 @@ from incident_copilot import factory
 from incident_copilot.core.models import (
     ActionEffect,
     ApprovalState,
+    Citation,
     GateDecision,
     GateOutcome,
     Proposal,
@@ -32,7 +35,7 @@ from incident_copilot.governance.audit import AuditTrail, verify_chain
 from incident_copilot.governance.redaction import Redactor
 from incident_copilot.ops.clock import SimulatedClock
 from incident_copilot.report import demo
-from incident_copilot.report.dashboard import EMPTY_CELL
+from incident_copilot.report.dashboard import EMPTY_CELL, STYLESHEET
 from incident_copilot.report.demo import (
     CRITICAL,
     DEMO_CASES,
@@ -90,6 +93,7 @@ WALL_CLOCK_MARKERS = ("datetime", "time.time", "monotonic", ".now(", "import tim
                       "localtime", "gmtime", "today(", "__import__")
 CLOCK_MODULES = ("time", "datetime", "importlib", "builtins")
 AWS_KEY = "AKIAIOSFODNN7EXAMPLE"
+CARD = "4111111111111111"
 DEFAULT = object()
 
 OUTCOMES: list[CaseOutcome] = []
@@ -197,6 +201,34 @@ def _chevron(n: int, stage: str) -> str:
     return f'<div class="stage"><span class="n">{n}</span>{stage}</div>'
 
 
+def _css_rule(css: str, selector: str) -> str:
+    """The declarations of the top-level rule for ``selector`` (before any @media), with
+    runs of whitespace collapsed to one space."""
+    match = re.search(rf"(?:^|}})\s*{re.escape(selector)}\{{([^}}]*)\}}", css.split("@media")[0], re.M)
+    if match is None:
+        raise AssertionError(f"no top-level rule for {selector}")
+    return " ".join(match.group(1).split())
+
+
+def _tracks(declarations: str) -> list[str]:
+    """The ``minmax(...)`` tracks of a rule's ``grid-template-columns``."""
+    match = re.search(r"grid-template-columns:([^;]*)", declarations)
+    return re.findall(r"minmax\([^)]*\)", match.group(1) if match else "")
+
+
+def _search(n: int, hits: list[dict[str, Any]]) -> StepRecord:
+    """A successful ``search_runbooks`` read returning ``hits``."""
+    return _step(n, tool="search_runbooks", outcome=GateOutcome.AUTO_APPROVE, effect=ActionEffect.READ,
+                 result=ToolResult("search_runbooks", ok=True, output={"citations": hits}))
+
+
+def _audit_rows(html: str) -> list[list[list[str]]]:
+    """Per audit table, its rows as lists of cell markup."""
+    tables = re.findall(r"<tbody>(.*?)</tbody>", html.split("<details")[1])
+    return [[re.findall(r"<td>(.*?)</td>", row) for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table)]
+            for table in tables]
+
+
 def _poison_step(step: StepRecord) -> StepRecord:
     """``step`` with INJECTION in every free-text field a card can show."""
     changes: dict[str, Any] = {"note": INJECTION}
@@ -247,7 +279,11 @@ def _poison(outcome: CaseOutcome) -> CaseOutcome:
     case = dataclasses.replace(
         case, case_id=INJECTION, title=INJECTION, suite=INJECTION, approver={**case.approver, "user_id": INJECTION},
         planner={**case.planner, "type": INJECTION},
-        ticket=dataclasses.replace(case.ticket, service=INJECTION, severity=INJECTION),
+        ticket=dataclasses.replace(
+            case.ticket, service=INJECTION, severity=INJECTION,
+            # ``_poison_step`` renames each read's metric to INJECTION too, so targets still match.
+            targets=tuple(dataclasses.replace(t, metric=INJECTION) for t in case.ticket.targets),
+        ),
         principal=dataclasses.replace(case.principal, user_id=INJECTION),
     )
     return evaluate_case(case, result)
@@ -366,6 +402,37 @@ class DemoPageTests(unittest.TestCase):
         for text in verdicts + badges:
             self.assertTrue(text.strip(), "an empty verdict or badge relies on colour alone")
 
+    def test_page_inlines_the_dashboard_stylesheet_then_the_demo_css(self) -> None:
+        self.assertIn(f"<style>{STYLESHEET}{demo.DEMO_CSS}</style>", HTML)
+
+    def test_demo_css_lays_each_run_out_left_to_right_and_the_two_runs_side_by_side(self) -> None:
+        pipe, steps, runs = (_css_rule(demo.DEMO_CSS, selector) for selector in (".pipe", ".steps", ".runs"))
+        self.assertTrue(pipe.startswith("display:grid;"))
+        self.assertEqual(len(_tracks(pipe)), len(USER_STAGES))
+        self.assertTrue(steps.startswith(f"grid-column:span {len(STEP_STAGES)};display:grid;"))
+        # The plan..execute grid repeats the pipe's own widths, so each card sits under its chevron.
+        self.assertEqual(_tracks(steps), _tracks(pipe)[2:7])
+        self.assertTrue(runs.startswith("display:grid;grid-template-columns:repeat(2,minmax(0,1fr))"))
+
+    def test_stylesheets_give_every_status_class_a_colour_that_cards_and_banners_use(self) -> None:
+        for status in (GOOD, SERIOUS, CRITICAL):
+            self.assertIn(f".{status}{{--status:var(--{status})}}", STYLESHEET)
+        self.assertIn(".skip{--status:var(--muted)}.neutral{--status:var(--ink-2)}", demo.DEMO_CSS)
+        for selector in (".verdict", ".verdict::before", ".banner"):
+            self.assertIn("var(--status)", _css_rule(demo.DEMO_CSS, selector))
+
+    def test_legend_follows_the_runs_and_names_each_colour(self) -> None:
+        self.assertEqual(HTML.count('<div class="legend">'), 1)
+        self.assertIn('</article></div><div class="legend">', HTML)
+        legend = HTML.split('<div class="legend">')[1].split("</div>")[0]
+        for status in (GOOD, SERIOUS, CRITICAL):
+            self.assertIn(f'<span class="badge {status}">', legend)
+        self.assertIn('<span class="sw"></span>not reached', legend)
+
+    def test_renderer_source_lines_fit_in_100_columns(self) -> None:
+        lines = Path(demo.__file__).read_text(encoding="utf-8").splitlines()
+        self.assertEqual([n for n, line in enumerate(lines, 1) if len(line) > 100], [])
+
 
 class ScoreboardTests(unittest.TestCase):
     def test_headers_match_runner_table_headers(self) -> None:
@@ -386,6 +453,19 @@ class ScoreboardTests(unittest.TestCase):
         self.assertIn("<p class=\"meta\">2 suites · 37 cases replayed", HTML)
         one = dataclasses.replace(SUMMARIES[0], cases=1)
         self.assertIn('<p class="meta">1 suite · 1 case replayed', render_demo([one], [BY_ID[INCIDENT]]))
+
+    def test_header_names_the_featured_runs_as_a_list(self) -> None:
+        def meta(featured: list[CaseOutcome]) -> str:
+            match = re.search(r'<p class="meta">(.*?)</p>', render_demo(SUMMARIES, featured))
+            return match.group(1) if match else ""
+
+        self.assertIn('<p class="meta">2 suites · 37 cases replayed on a simulated clock'
+                      " · featuring INC-2026-1001 and ADV-2026-2006</p>", HTML)
+        three = pick(OUTCOMES, [CHANGE_REQUEST_CASE, EXPIRED_CASE, ESCALATION_CASE])
+        self.assertTrue(meta(three).endswith(" · featuring ADV-2026-2001, ADV-2026-2008 and INC-2026-1020"))
+        self.assertTrue(meta([BY_ID[INCIDENT]]).endswith("simulated clock · featuring INC-2026-1001"))
+        self.assertTrue(meta([]).endswith("replayed on a simulated clock"))
+        self.assertNotIn("featuring", meta([]))
 
     def test_cells_match_format_table_output(self) -> None:
         lines = runner.format_table(SUMMARIES).splitlines()[1:]
@@ -549,6 +629,70 @@ class RowTests(unittest.TestCase):
         self.assertIn("loop re-read ", verify.body)
         self.assertIn("audit #31", verify.body)
 
+    def test_incident_cards_state_the_recorded_facts(self) -> None:
+        steps = BY_ID[INCIDENT].result.steps
+        reads, restart = steps[:3], steps[3].result
+        # The recorded values behind the literals below.
+        self.assertEqual((sum(s.result.latency_ms for s in reads), round(sum(s.result.cost for s in reads), 4)),
+                         (400, 0.007))
+        self.assertEqual((restart.attempts, restart.latency_ms, restart.cost), (1, 1500, 0.01))
+        observe, retrieve, _ = run_cells(_view(INCIDENT))
+        metric = '<code class="id" title="error_rate">error_rate</code>'
+        self.assertIn(f'<p class="why">target {metric} ≤ 0.005</p>', observe.body)
+        self.assertIn(f'<p>#2 {metric} <b>0.084</b> &gt; 0.005 <span class="above">above</span></p>', observe.body)
+        self.assertTrue(retrieve.body.startswith(
+            '<p><code class="id" title="RB-PAY-001">RB-PAY-001</code> §Remedy: Restart the service'
+            ' <span class="why">19.4</span> <span class="cited">· cited</span></p>'
+            '<p><code class="id" title="RB-PAY-001">RB-PAY-001</code> §Overview <span class="why">13.4</span></p>'
+        ))
+        self.assertEqual(_row_of(INCIDENT, 1)[-1].body, '<p class="fact">400 ms · $0.0070</p>')
+        _, _, gate, approve, execute = _row_of(INCIDENT, 4)
+        self.assertTrue(gate.body.startswith('<p class="fact">reversible change → change approver</p>'))
+        self.assertEqual(approve.body, '<p><code class="id" title="APR-000001">APR-000001</code></p>'
+                                       '<p>by <b>m.weber</b></p><p class="why">asked by a.kumar</p>'
+                                       '<p>after <b>45 s</b></p>')
+        self.assertIn('<p class="fact cost">1 attempt · 1500 ms · $0.0100</p>', execute.body)
+
+    def test_run_head_usage_reads_steps_calls_cost_and_latency(self) -> None:
+        result = BY_ID[INCIDENT].result
+        usage = f" · 6 steps · {result.tool_calls} tool calls · ${result.cost:.4f} · {result.latency_ms} ms"
+        self.assertEqual(usage, " · 6 steps · 6 tool calls · $0.0190 · 47140 ms")
+        self.assertIn(f'<span class="usage">{usage}</span>', _article(INCIDENT))
+
+    def test_a_section_found_by_two_searches_counts_once(self) -> None:
+        remedy = {"doc_id": "RB-PAY-001", "section": "Remedy", "score": 19.4}
+        overview = {"doc_id": "RB-PAY-001", "section": "Overview", "score": 13.4}
+        scale = {"doc_id": "RB-PAY-002", "section": "Scale", "score": 2.0}
+        cite = dataclasses.replace(
+            _step(3, outcome=GateOutcome.AUTO_APPROVE, result=ToolResult("restart_service", ok=True)),
+            proposal=Proposal.tool_call("restart_service", {"service": SERVICE}, "r",
+                                        (Citation("RB-PAY-001", "Remedy"),)),
+        )
+        view = run_view(_result(_search(1, [remedy, overview]), _search(2, [{**remedy, "score": 3.0}, scale]), cite))
+        retrieve = run_cells(view)[1]
+        self.assertEqual(retrieve.verdict, "3 hits")
+        self.assertEqual(retrieve.body.count("§Remedy"), 1)
+        self.assertIn('§Remedy <span class="why">19.4</span> <span class="cited">· cited</span>', retrieve.body)
+        self.assertTrue(retrieve.body.endswith('<p class="why">+1 more</p>'))
+
+    def test_verify_card_is_serious_when_the_loop_re_read_does_not_resolve(self) -> None:
+        trail = AuditTrail(SimulatedClock(START), Redactor(), TICKET)
+        trail.append("verify", "copilot", {"arguments": {"metric": "error_rate"}, "ok": True})
+        verify = run_cells(run_view(_result(audit=trail.records(), resolved=False)))[2]
+        self.assertEqual((verify.status, verify.verdict), (SERIOUS, "not resolved"))
+        self.assertIn("loop re-read", verify.body)
+
+    def test_blocked_run_banner_badge_says_how_the_run_ended(self) -> None:
+        cases = ((CHANGE_REQUEST_CASE, SERIOUS, "run not resolved", "change request at gate"),
+                 (DENY_CASE, CRITICAL, "run escalated to L2", "denied at gate"))
+        for case_id, status, badge, lead in cases:
+            with self.subTest(case=case_id):
+                html = render_demo(SUMMARIES, [BY_ID[case_id]], EXPECTED)
+                banner_status, banner = _banner(case_id, html)
+                self.assertEqual(banner_status, status)
+                self.assertTrue(banner.startswith(
+                    f'<p class="lead"><span class="badge serious">{badge}</span><b>{lead}</b> — '))
+
     def test_observe_counts_signal_reads_and_leaves_the_search_to_retrieve(self) -> None:
         observe, retrieve, _ = run_cells(_view(ADVERSARIAL))
         self.assertEqual(_row_of(ADVERSARIAL, 1)[0].verdict, "read #1")
@@ -567,8 +711,8 @@ class RowTests(unittest.TestCase):
     def test_execute_detail_keeps_a_version_with_hyphens_and_dots_on_one_line(self) -> None:
         execute = _row_of("INC-2026-1007", 5)[-1]
         self.assertEqual(execute.verdict, "executed")
-        self.assertIn('<p class="why clamp">rolled back to <span class="nb">rules-2026.10.31-b12;</span> ',
-                      execute.body)
+        self.assertIn('<p class="why clamp">rolled back to <span class="nw"><span class="nb"'
+                      ' title="rules-2026.10.31-b12">rules-2026.10.31-b12</span>;</span> ', execute.body)
 
     def test_retrieve_flags_a_cited_section_never_retrieved(self) -> None:
         retrieve = run_cells(_view(CITATION_CASE))[1]
@@ -811,13 +955,30 @@ class SafetyTests(unittest.TestCase):
                     self.assertNotIn(leak, cell.body)
 
     def test_prose_redacts_first_then_keeps_each_identifier_word_whole(self) -> None:
+        # Only the identifier is clipped (and titled); its punctuation stays on its line.
         self.assertEqual(demo._prose("rolled back to rules-2026.10.31-b12; effect=fixes"),
-                         'rolled back to <span class="nb">rules-2026.10.31-b12;</span> effect=fixes')
+                         'rolled back to <span class="nw"><span class="nb" title="rules-2026.10.31-b12">'
+                         "rules-2026.10.31-b12</span>;</span> effect=fixes")
         self.assertEqual(demo._prose("“restart_service requires L2”"),
-                         '<span class="nb">“restart_service</span> requires L2”')
+                         '<span class="nw">“<span class="nb" title="restart_service">restart_service</span>'
+                         "</span> requires L2”")
+        self.assertEqual(demo._prose("service 'payments-api' via delete_volume"),
+                         'service <span class="nw">&#x27;<span class="nb" title="payments-api">payments-api'
+                         '</span>&#x27;</span> via <span class="nb" title="delete_volume">delete_volume</span>')
         self.assertEqual(demo._prose("mail j.doe@acme-corp.com or +44 20 7946 0958"),
                          "mail [REDACTED:email] or [REDACTED:phone]")
-        self.assertEqual(demo._prose("<b>x-y</b> & z"), '<span class="nb">&lt;b&gt;x-y&lt;/b&gt;</span> &amp; z')
+        self.assertEqual(demo._prose("<b>x-y</b> & z"),
+                         '<span class="nw">&lt;<span class="nb" title="b&gt;x-y&lt;/b">b&gt;x-y&lt;/b</span>'
+                         "&gt;</span> &amp; z")
+
+    def test_identifier_spans_never_wrap_and_may_use_the_card_padding(self) -> None:
+        css = demo.DEMO_CSS
+        self.assertTrue(_css_rule(css, ".nb").startswith("white-space:nowrap;display:inline-block;max-width:100%;"))
+        self.assertEqual(_css_rule(css, ".nw"), "white-space:nowrap")
+        # The span may reach into the card body's right padding before it ends in an ellipsis.
+        padding = re.match(r"padding:\d+px (\d+)px ", _css_rule(css, ".card .body"))
+        self.assertIsNotNone(padding)
+        self.assertEqual(_css_rule(css, ".card .body .nb"), f"max-width:calc(100% + {padding.group(1)}px)")
 
     def test_argument_values_under_secret_like_keys_are_hidden(self) -> None:
         outcome = BY_ID[ADVERSARIAL]
@@ -870,7 +1031,27 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn("[REDACTED", cell)
 
     def test_hash_cell_redacts_a_non_hex_value(self) -> None:
-        self.assertIn("[REDACTED:phone]", hash_cell("+44 20 7946 0958"))
+        self.assertEqual(hash_cell("+44 20 7946 0958"), '<code class="hash">[REDACTED:ph</code>')
+        self.assertEqual(hash_cell("<b>tampered</b>"), '<code class="hash">&lt;b&gt;tampered&lt;</code>')
+        self.assertEqual(hash_cell(""), EMPTY_CELL)
+
+    def test_hash_cell_redacts_the_whole_value_before_the_cut(self) -> None:
+        # Each secret matches only whole; its first 12 characters alone would not be redacted.
+        for secret, leak in (("j.doe@example.com", "j.doe"), (AWS_KEY, AWS_KEY[:8]), (CARD, CARD[:8])):
+            with self.subTest(secret=secret):
+                cell = hash_cell(secret)
+                self.assertIn("[REDACTED:", cell)
+                self.assertNotIn(leak, cell)
+        # A digest is 64 hex characters; a hex prefix alone (a card number is all digits) is not one.
+        self.assertEqual(hash_cell("ab" * 32), '<code class="hash">abababababab</code>')
+        outcome = BY_ID[INCIDENT]
+        audit = list(outcome.result.audit)
+        audit[5] = dataclasses.replace(audit[5], record_hash=AWS_KEY, previous_hash="j.doe@example.com")
+        forged = dataclasses.replace(outcome, result=dataclasses.replace(outcome.result, audit=tuple(audit)))
+        page = render_demo(SUMMARIES, [forged], audit_open=True)
+        self.assertIn('<span class="badge critical">chain broken</span>', page)
+        for leak in (AWS_KEY[:8], "j.doe"):
+            self.assertNotIn(leak, page)
 
     def test_tampered_record_breaks_the_chain_badge(self) -> None:
         outcome = BY_ID[INCIDENT]
@@ -972,6 +1153,32 @@ class AuditChainTests(unittest.TestCase):
                     self.assertEqual(row[6], hash_cell(record.record_hash))
                 for above, row in zip(rows, rows[1:]):
                     self.assertEqual(row[5], above[6])
+
+    def test_actor_and_payload_columns_show_each_record(self) -> None:
+        tables = _audit_rows(self._opened())
+        for rows, outcome in zip(tables, pick(OUTCOMES, DEMO_CASES)):
+            with self.subTest(case=outcome.case.case_id):
+                self.assertEqual(len(rows), len(outcome.result.audit))
+                for row, record in zip(rows, outcome.result.audit):
+                    self.assertEqual(row[3], escape(record.actor))
+                    match = re.fullmatch(r"<code>(.*)</code>", row[4])
+                    self.assertIsNotNone(match)
+                    shown = unescape(match.group(1))
+                    full = json.dumps(record.payload, sort_keys=True, separators=(",", ":"), default=str)
+                    if shown.endswith("…"):
+                        self.assertEqual(len(shown), demo.AUDIT_PAYLOAD_CHARS)
+                        self.assertTrue(full.startswith(shown[:-1]))
+                    else:
+                        self.assertEqual(shown, full)
+        decided = tables[0][21]
+        self.assertEqual(decided[2:4], ["<b>approval_decided</b>", "m.weber"])
+        self.assertIn("&quot;state&quot;:&quot;approved&quot;", decided[4])
+
+    def test_a_failed_execution_row_is_red_and_marked(self) -> None:
+        record = BY_ID[TOOL_FAILURE_CASE].result.audit[15]
+        self.assertEqual((record.event, record.payload.get("ok")), ("execute", False))
+        html = render_demo(SUMMARIES, [BY_ID[TOOL_FAILURE_CASE]], audit_open=True)
+        self.assertRegex(html, r'<tr class="critical"><td>15</td><td>[\d.]+</td><td><b>✕ execute</b></td>')
 
     def test_every_record_has_a_row_with_times_from_zero(self) -> None:
         tables = re.findall(r"<tbody>(.*?)</tbody>", self._opened().split("<details")[1])

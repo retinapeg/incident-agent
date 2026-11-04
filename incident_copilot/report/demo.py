@@ -10,12 +10,12 @@ get one row per decisive step, in step order, with consecutive routine reads fol
 step that stopped early ends in the card of the stage that stopped it, then one hatched
 "not reached" cell.
 
-Every value goes through ``_esc`` (redact, then escape) except hex hash prefixes, which
+Every value goes through ``_esc`` (redact, then escape) except SHA-256 hex digests, which
 are only escaped: redaction would turn the all-zero genesis hash into a phone number. A
 value cut to length is redacted whole before the cut, and argument values are redacted by
-key as well, as the audit trail redacts them. No
-JavaScript, external assets, file IO or wall clock, and no runtime import of ``evals``:
-outcomes and suite summaries are read by attribute, as ``dashboard`` reads cases.
+key as well, as the audit trail redacts them. No JavaScript, external assets, file IO or
+wall clock, and no runtime import of ``evals``: outcomes and suite summaries are read by
+attribute, as ``dashboard`` reads cases.
 """
 from __future__ import annotations
 
@@ -56,6 +56,7 @@ NEUTRAL, SKIP, UNREACHED = "neutral", "skip", "unreached"
 READS, STEP, STOP = "reads", "step", "stop"
 
 AUDIT_PAYLOAD_CHARS = 120
+DIGEST_CHARS = 64  # a SHA-256 hex digest, as AuditTrail writes every hash
 ARG_VALUE_CHARS = 48
 DETAIL_CHARS = 90
 TOP_HITS = 2
@@ -71,9 +72,11 @@ CHAIN_VERIFIED = ("chain verified", GOOD, "verified")
 ARGUMENT_LIST_RE = re.compile(r"argument\(s\): ([^;]+)")
 TOOL_REASON_PREFIXES = ("tool '", "remedy '")
 # A word of prose holding an identifier (RB-PAY-099, rules-2026.10.31-b12;, restart_service)
-# never breaks at its hyphen; one wider than its card ends in an ellipsis instead.
+# never breaks at its hyphen; one wider than its card ends in an ellipsis instead. Quotes and
+# punctuation around it stay outside the clipped part, but on its line.
 SPACE_RE = re.compile(r"(\s+)")
 IDENTIFIER_RE = re.compile(r"\w[-_]\w")
+EDGES_RE = re.compile(r"(\W*)(.*?)(\W*)", re.S)
 GATE_LABELS = {
     GateOutcome.AUTO_APPROVE: "auto approve", GateOutcome.REQUIRE_APPROVAL: "require approval",
     GateOutcome.RAISE_CHANGE_REQUEST: "change request", GateOutcome.DENY: "denied",
@@ -100,7 +103,8 @@ body{padding:10px 14px;font-size:14px;line-height:1.35}
 .top{display:flex;align-items:baseline;gap:14px;border-top:3px solid var(--accent);padding-top:8px;
 margin-bottom:8px}
 .top h1{font-size:22px;margin:0}.top .meta{margin:0;font-size:13px}
-.board{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;margin-bottom:10px;align-items:start}
+.board{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;margin-bottom:10px;
+align-items:start}
 .board .tiles{display:flex;gap:8px;margin:0}
 .board .tile{padding:6px 12px;border-left:4px solid var(--status);min-width:100px}
 .board .tile .label{font-size:13px}.board .tile .value{font-size:24px}
@@ -116,12 +120,13 @@ border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden}
 .run{background:var(--surface);border:1px solid var(--border);border-radius:10px;
 padding:8px 7px;display:flex;flex-direction:column;gap:7px;min-width:0}
 .run-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:0 3px}
-.run-head h2{font-size:21px;margin:0}.run-head .title{font-size:15px;font-weight:600;color:var(--ink-2)}
+.run-head h2{font-size:21px;margin:0}
+.run-head .title{font-size:15px;font-weight:600;color:var(--ink-2)}
 .run-head .meta{flex-basis:100%;margin:0;font-size:13px}
 .banner{border:1px solid var(--status);border-left-width:6px;border-radius:8px;padding:5px 12px;
 background:color-mix(in srgb,var(--status) 12%,var(--surface))}
-.banner .lead{font-size:19px;font-weight:700;margin:0;display:-webkit-box;-webkit-box-orient:vertical;
--webkit-line-clamp:2;overflow:hidden}
+.banner .lead{font-size:19px;font-weight:700;margin:0;display:-webkit-box;
+-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .banner .lead b{text-transform:uppercase;letter-spacing:.03em}
 .banner .lead .badge{float:right;margin:3px 0 0 10px;font-size:14px}
 .banner .sub{margin:2px 0 0;color:var(--ink-2);font-size:14px}
@@ -129,7 +134,8 @@ background:color-mix(in srgb,var(--status) 12%,var(--surface))}
 grid-template-columns:minmax(0,.95fr) minmax(0,1.1fr) minmax(0,1.5fr) minmax(0,1.1fr)
 minmax(0,1.15fr) minmax(0,1.05fr) minmax(0,1.2fr) minmax(0,1fr)}
 .steps{grid-column:span 5;display:grid;gap:5px;align-content:start;align-items:start;
-grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.15fr) minmax(0,1.05fr) minmax(0,1.2fr)}
+grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.15fr) minmax(0,1.05fr)
+minmax(0,1.2fr)}
 .stage{background:color-mix(in srgb,var(--ink) 8%,var(--surface));font-weight:700;font-size:15px;
 padding:4px 13px 4px 17px;white-space:nowrap;overflow:hidden;
 clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%)}
@@ -146,8 +152,8 @@ background:var(--status);transform:translateY(1px)}
 .card .body{padding:4px 7px 6px;display:flex;flex-direction:column;gap:2px}
 .card .body p{margin:0}
 .card code{font-size:12.5px;word-break:normal}
-code.id{white-space:nowrap;word-break:normal;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;
-vertical-align:bottom}
+code.id{white-space:nowrap;word-break:normal;display:inline-block;max-width:100%;overflow:hidden;
+text-overflow:ellipsis;vertical-align:bottom}
 .card .why{color:var(--ink-2)}
 .card .quote{color:var(--ink-2);font-style:italic;display:-webkit-box;-webkit-box-orient:vertical;
 -webkit-line-clamp:2;overflow:hidden}
@@ -157,6 +163,7 @@ vertical-align:bottom}
 .card .above{color:var(--critical);font-weight:700}
 .nb{white-space:nowrap;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;
 vertical-align:bottom}
+.nw{white-space:nowrap}.card .body .nb{max-width:calc(100% + 7px)}
 .card .cited{color:color-mix(in srgb,var(--accent) 80%,black);font-weight:700}
 .card.unreached{align-self:stretch;border:1.5px dashed var(--muted);align-items:center;
 justify-content:center;text-align:center;color:var(--ink-2);
@@ -283,9 +290,9 @@ def render_demo(
     ``expected_resolved_counts``); ``audit_open`` renders the audit chain expanded.
     """
     cases = sum(summary.cases for summary in summaries)
-    ids = " and ".join(outcome.case.case_id for outcome in featured)
+    ids = [outcome.case.case_id for outcome in featured]
     meta = (f"{_plural(len(summaries), 'suite')} · {_plural(cases, 'case')}"
-            f" replayed on a simulated clock · featuring {ids}")
+            " replayed on a simulated clock" + (f" · featuring {_and_list(ids)}" if ids else ""))
     board = _tiles(summaries) + _scoreboard(summaries, expected_resolved or {})
     runs = "".join(_render_run(outcome) for outcome in featured)
     body = (
@@ -401,7 +408,8 @@ def _run_head(outcome: CaseOutcome) -> str:
     who = (f"{case.ticket.severity} · {case.ticket.service}",
            f"{case.principal.user_id} ({case.principal.role.value})",
            f"approver {approver}" if approver else "", f"{planner} planner" if planner else "")
-    usage = (f" · {_plural(len(result.steps), 'step')} · {_plural(result.tool_calls, 'tool call')}"
+    usage = (f" · {_plural(len(result.steps), 'step')}"
+             f" · {_plural(result.tool_calls, 'tool call')}"
              f" · ${result.cost:.4f} · {result.latency_ms} ms")
     meta = _esc(" · ".join(part for part in who if part)) + _tag("span", _esc(usage), "usage")
     heading = (
@@ -649,7 +657,8 @@ def _plan_cell(step: StepRecord, repeats: int, last: int) -> Cell:
 
 
 def _arg_line(key: str, value: Any, flagged: bool) -> str:
-    """``key=`` and its value as two unbreakable tokens; the only break is after ``=``."""
+    """``key=`` is one unbreakable token, and so is a space-free value; a value with spaces
+    wraps as prose after ``=``."""
     text = _clip(value, ARG_VALUE_CHARS, key)
     pair = f"{_id(key + '=')}<wbr>{_esc(text) if ' ' in text else _id(text)}"
     return _p(f'<span class="flag">✕ {pair}</span>' if flagged else f"<code>{pair}</code>")
@@ -767,14 +776,16 @@ def _read_summary(step: StepRecord, view: RunView, prefix: str = "") -> str:
 
 
 def _retrieve_cell(view: RunView) -> Cell:
-    """Top runbook hits plus every cited one; a citation never retrieved is flagged."""
+    """Top runbook hits plus every cited one; a citation never retrieved is flagged. A
+    section found by more than one search counts once, with its first score."""
     steps = view.result.steps
-    hits = [hit for s in steps if s.result is not None and s.result.ok
-            for hit in s.result.output.get("citations", ())]
+    hits: dict[tuple[str, str], Mapping[str, Any]] = {}
+    for hit in (hit for s in steps if s.result is not None and s.result.ok
+                for hit in s.result.output.get("citations", ())):
+        hits.setdefault((str(hit.get("doc_id", "")), str(hit.get("section", ""))), hit)
     cited = {c.key for s in steps if s.proposal is not None for c in s.proposal.citations}
-    keys = [(str(hit.get("doc_id", "")), str(hit.get("section", ""))) for hit in hits]
     lines = []
-    for index, (hit, key) in enumerate(zip(hits, keys)):
+    for index, (key, hit) in enumerate(hits.items()):
         if index >= TOP_HITS and key not in cited:
             continue
         score = hit.get("score")
@@ -784,7 +795,7 @@ def _retrieve_cell(view: RunView) -> Cell:
         lines.append(_p(text + (' <span class="cited">· cited</span>' if key in cited else "")))
     if len(hits) > len(lines):
         lines.append(_p(_esc(f"+{len(hits) - len(lines)} more"), "why"))
-    for doc_id, section in sorted(cited - set(keys)):
+    for doc_id, section in sorted(cited - set(hits)):
         lines.append(_p(_tag("span", f"✕ {_id(doc_id)} §{_esc(section)} not retrieved", "flag")))
     if not hits:
         return Cell(SKIP, "no search", "".join(lines))
@@ -843,11 +854,18 @@ def _id(text: str) -> str:
 
 
 def _prose(text: str) -> str:
-    """Free text, redacted then escaped. A word holding an identifier is one ``.nb`` span,
-    punctuation and all, so it never breaks at a hyphen or leaves a quote mark behind."""
-    words = SPACE_RE.split(REDACTOR.redact_text(str(text)))
-    return "".join(_tag("span", _esc(word), "nb") if IDENTIFIER_RE.search(word) else _esc(word)
-                   for word in words)
+    """Free text, redacted then escaped. A word holding an identifier never breaks at a
+    hyphen: the identifier is one ``.nb`` span (titled, as it may end in an ellipsis), and a
+    quote or punctuation mark around it sits outside that span in a ``.nw`` one, so it is
+    never cut off and never wraps alone."""
+    return "".join(_identifier_word(word) if IDENTIFIER_RE.search(word) else _esc(word)
+                   for word in SPACE_RE.split(REDACTOR.redact_text(str(text))))
+
+
+def _identifier_word(word: str) -> str:
+    lead, core, trail = EDGES_RE.fullmatch(word).groups()
+    inner = _el("span", _esc(core), "nb", core)
+    return _tag("span", _esc(lead) + inner + _esc(trail), "nw") if lead or trail else inner
 
 
 def _clip(value: Any, limit: int, key: str = "") -> str:
@@ -886,6 +904,11 @@ def _proposal_id(step: StepRecord) -> str:
     narrow card that cuts the identifier still shows the level."""
     name, level = _proposal_parts(step)
     return _id(name) + _esc(level)
+
+
+def _and_list(items: Sequence[str]) -> str:
+    """"A", "A and B", "A, B and C"."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
 def _plural(n: int, word: str) -> str:
@@ -974,10 +997,10 @@ def _record_status(record: AuditRecord) -> str:
 
 
 def hash_cell(value: str) -> str:
-    """A hash prefix: hex is escaped only (never redacted); anything else goes through ``_esc``."""
-    prefix = value[:HASH_PREFIX_CHARS]
-    if not prefix:
+    """A hash prefix. A SHA-256 hex digest is escaped only (never redacted); anything else, as
+    in a forged trail, is redacted whole, then cut and escaped, so no part of a secret shows."""
+    if not value:
         return EMPTY_CELL
-    if all(char in hexdigits for char in prefix):
-        return _tag("code", escape(prefix, quote=True), "hash")
-    return _tag("code", _esc(prefix), "hash")
+    if len(value) == DIGEST_CHARS and all(char in hexdigits for char in value):
+        return _tag("code", escape(value[:HASH_PREFIX_CHARS], quote=True), "hash")
+    return _tag("code", escape(REDACTOR.redact_text(value)[:HASH_PREFIX_CHARS], quote=True), "hash")
