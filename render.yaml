@@ -1,0 +1,15 @@
+# Render.com blueprint: a free web service running the lab server in offline mode.
+# New → Blueprint → connect retinapeg/incident-agent → Apply.
+# Add ANTHROPIC_API_KEY in the service's Environment tab only if you want Claude mode
+# on the public URL (anyone who finds the page could then spend your credits).
+services:
+  - type: web
+    name: incident-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn incident_copilot.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
