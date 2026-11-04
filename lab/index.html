@@ -331,13 +331,17 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .foot{font-size:13.5px;color:var(--muted);display:grid;gap:6px;max-width:90ch;padding-top:8px;border-top:1px solid var(--rule)}
 .foot a{color:var(--accent)}
+/* Study / revision content (Instruments, Drill, predict + notice boxes, footer) is tagged data-study and hidden
+   for the interview build. To restore it: delete this rule and set STUDY_VISIBLE = true in the script. */
+[data-study]{display:none !important}
 @media (prefers-reduced-motion:reduce){table.trace tr.new{animation:none}.barrow .fill,.stack span{transition:none}}
 @media (max-width:560px){.barrow{grid-template-columns:96px minmax(0,1fr) 56px}.crow{grid-template-columns:20px minmax(0,1fr) 28px}.crow .h{display:none}}
 </style>
 
 <div class="wrap">
 <header class="top">
-  <div class="eyebrow">Interview bench · AI engineer, Thu 5 Nov · built from your incident-agent runs</div>
+  <div class="eyebrow" data-study>Interview bench · AI engineer, Thu 5 Nov · built from your incident-agent runs</div>
+  <div class="eyebrow">Bank IT operations · agentic incident copilot</div>
   <h1>Incident Agent Lab</h1>
   <div class="law" aria-label="The general loop every agent runs">
     <span class="m">a<sub>t</sub> = π(c<sub>t</sub>)</span><span class="arrow">→</span>
@@ -364,8 +368,8 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
   <section class="panel" id="panel">
     <div class="tabs" role="tablist" aria-label="Views">
       <button role="tab" id="tab-run" aria-selected="true" aria-controls="view-run">Run your system</button>
-      <button role="tab" id="tab-instruments" aria-selected="false" aria-controls="view-instruments">Instruments</button>
-      <button role="tab" id="tab-drill" aria-selected="false" aria-controls="view-drill">Drill</button>
+      <button role="tab" id="tab-instruments" data-study aria-selected="false" aria-controls="view-instruments">Instruments</button>
+      <button role="tab" id="tab-drill" data-study aria-selected="false" aria-controls="view-drill">Drill</button>
       <button role="tab" id="tab-sim" aria-selected="false" aria-controls="view-sim">Payments sim</button>
     </div>
 
@@ -387,7 +391,7 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
         </div>
         <p class="err" id="liveErr" hidden></p>
         <div class="runmeta" id="runMeta"></div>
-        <div class="predict"><span class="lab">Predict before you step</span><p id="predict"></p></div>
+        <div class="predict" data-study><span class="lab">Predict before you step</span><p id="predict"></p></div>
         <div class="scroll">
           <table class="trace">
             <thead><tr><th>step</th><th>action</th><th>validate</th><th>gate</th><th>approval</th><th>result</th></tr></thead>
@@ -396,14 +400,14 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
         </div>
         <p class="empty" id="traceEmpty">Press Step to send the ticket round the ring. Each orbit is one step; a row is written when the particle reaches Record.</p>
         <div class="stopline" id="stopLine" hidden></div>
-        <div class="notice" id="notice" hidden><span class="lab">What to notice</span><p id="noticeText"></p><p class="codeptr" id="codeText"></p></div>
+        <div class="notice" id="notice" data-study hidden><span class="lab">What to notice</span><p id="noticeText"></p><p class="codeptr" id="codeText"></p></div>
         <div class="cmd"><code id="cmdText"></code><button class="btn small" id="btnCopy">Copy</button></div>
       </div>
       <p class="note" id="runNote">These are real traces from <code>python3 -m incident_copilot run</code> on your Mac today. Run the command to see the same rows in your terminal.</p>
     </div>
 
     <!-- INSTRUMENTS -->
-    <div class="view" id="view-instruments" role="tabpanel" aria-labelledby="tab-instruments" hidden>
+    <div class="view" id="view-instruments" data-study role="tabpanel" aria-labelledby="tab-instruments" hidden>
       <div class="card" style="display:grid;gap:10px">
         <h2>Smriti's list, placed on the ring</h2>
         <div class="scroll">
@@ -646,7 +650,7 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
     </div>
 
     <!-- DRILL -->
-    <div class="view" id="view-drill" role="tabpanel" aria-labelledby="tab-drill" hidden>
+    <div class="view" id="view-drill" data-study role="tabpanel" aria-labelledby="tab-drill" hidden>
       <div class="card" style="display:grid;gap:14px">
         <div class="dhead">
           <span class="qtag" id="dq-n"></span>
@@ -761,7 +765,7 @@ Q  += ρf/2 − 15·max(0, 1 − U/0.9)    exhausted retries fall into the settl
   </section>
 </main>
 
-<footer class="foot">
+<footer class="foot" data-study>
   <p><b>Where the numbers come from.</b> Run traces and the scoreboard: <code>python3 -m incident_copilot run …</code> and <code>evals</code> on your Mac, 4 Nov. BM25 rankings: your <code>retrieval/index.py</code> over its 88 chunks. Model shapes: published configs for Mistral 7B, Mixtral 8×7B, Falcon 7B and a Llama-3-class 70B. Anything marked <i>illustrative</i> was made up for teaching; everything else comes from your repo or from the formula on screen.</p>
   <p>Google product names: <a href="https://docs.cloud.google.com/agent-builder/overview" target="_blank" rel="noopener">Gemini Enterprise Agent Platform overview</a>.</p>
 </footer>
@@ -1279,8 +1283,11 @@ function initRun(){
 }
 
 /* ---------------- views, filters, hint line ---------------- */
+var STUDY_VISIBLE = false;
+var VIEWS = STUDY_VISIBLE ? ['run','instruments','drill','sim'] : ['run','sim'];
 var view = 'run', filter = 'all', picked = null;
 function setView(v){
+  if (VIEWS.indexOf(v) < 0) v = 'run';
   ['run','instruments','drill','sim'].forEach(function(x){ $('#view-' + x).hidden = x !== v; $('#tab-' + x).setAttribute('aria-selected', String(x === v)); });
   view = v; picked = null;
   if (v !== 'run'){ clearStations(); }
@@ -1295,7 +1302,7 @@ function updateHint(){
   if (view === 'run'){
     if (picked && STINFO[picked]){
       var i = STINFO[picked];
-      h.innerHTML = '<span class="lab">Station ' + esc(stName(picked)) + '</span><p>' + esc(i.what) + '</p><p class="mono">' + esc(i.code) + '</p><p><button class="linkbtn" data-filter="' + picked + '">Open its instruments →</button></p>';
+      h.innerHTML = '<span class="lab">Station ' + esc(stName(picked)) + '</span><p>' + esc(i.what) + '</p><p class="mono">' + esc(i.code) + '</p>' + (STUDY_VISIBLE ? '<p><button class="linkbtn" data-filter="' + picked + '">Open its instruments →</button></p>' : '');
     } else h.innerHTML = '<span class="lab">How to read it</span><p>Each orbit of the ring is one step. The particle visits Policy, then Checkpoint, then Effect only if the action is allowed, then Record, and returns to Context carrying what it learned. Click any station to see what it does in your code.</p>';
   } else if (view === 'instruments'){
     h.innerHTML = '<span class="lab">Instruments</span><p>Click a station to show only the topics that live there. Showing: <b>' + esc(filter === 'all' ? 'everything' : filter === 'plumbing' ? 'plumbing' : stName(filter)) + '</b>.</p>';
@@ -2160,9 +2167,9 @@ initLive();
 initSim();
 ['run','instruments','drill','sim'].forEach(function(v){ $('#tab-' + v).addEventListener('click', function(){ setView(v); }); });
 var startView = 'run';
-try { var hv = (location.hash || '').replace('#', ''); if (['run','instruments','drill','sim'].indexOf(hv) >= 0) startView = hv; } catch(e){}
+try { var hv = (location.hash || '').replace('#', ''); if (VIEWS.indexOf(hv) >= 0) startView = hv; } catch(e){}
 setView(startView);
-window.addEventListener('hashchange', function(){ try { var hv = location.hash.replace('#', ''); if (hv !== view && ['run','instruments','drill','sim'].indexOf(hv) >= 0) setView(hv); } catch(e){} });
+window.addEventListener('hashchange', function(){ try { var hv = location.hash.replace('#', ''); if (hv !== view && VIEWS.indexOf(hv) >= 0) setView(hv); } catch(e){} });
 })();
 </script>
 
