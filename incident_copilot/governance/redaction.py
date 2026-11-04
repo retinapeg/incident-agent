@@ -45,7 +45,7 @@ def _luhn_valid(digits: str) -> bool:
     total = 0
     for index, char in enumerate(reversed(digits)):
         value = int(char)
-        if index % 2 == 1:
+        if index % 2 == 0:
             value = value * 2 - 9 if value > 4 else value * 2
         total += value
     return total % 10 == 0
@@ -102,7 +102,8 @@ class Redactor:
         if isinstance(value, tuple):
             return tuple(self.redact(item) for item in value)
         if isinstance(value, list):
-            return [self.redact(item) for item in value]
+            value[:] = [self.redact(item) for item in value]
+            return value
         return value
 
     def _redact_key(self, key: Any) -> Any:
