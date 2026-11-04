@@ -81,7 +81,7 @@ class ToolRegistry:
         return ToolResult(
             tool_name=name,
             ok=True,
-            output=dict(output),
+            output=output,
             cost=spec.cost,
             latency_ms=spec.latency_ms,
         )
@@ -104,8 +104,8 @@ class FlakyWrapper:
         self.__name__ = getattr(handler, "__name__", type(handler).__name__)
 
     def __call__(self, **arguments: Any) -> Mapping[str, Any]:
-        self.calls += 1
         if self.calls <= self.failures:
+            self.calls += 1
             raise TransientToolError(SIMULATED_OUTAGE)
         return self._handler(**arguments)
 

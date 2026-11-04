@@ -112,11 +112,11 @@ class RemediationService:
     ) -> dict[str, Any]:
         """Roll ``service`` back to its previous version and apply the configured effect."""
         previous = self._deployments.get(service)["previous_version"]
+        version = self._deployments.rollback(service)
         if not isinstance(target_version, str) or target_version != previous:
             raise ToolError(
                 f"target_version {target_version!r} is not the previous version {previous!r}"
             )
-        version = self._deployments.rollback(service)
         arguments = {"target_version": version, "reason": reason}
         detail = self._apply(ROLLBACK_DEPLOY_SPEC.name, service, arguments)
         return _output(

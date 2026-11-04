@@ -93,7 +93,7 @@ class MetricStore:
         changed = []
         for series in self._series_for(service):
             if series.current != series.baseline:
-                series.current = series.baseline + remaining * (series.current - series.baseline)
+                series.current = series.current - remaining * (series.current - series.baseline)
                 changed.append(series.metric)
         return changed
 
