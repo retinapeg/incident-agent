@@ -40,7 +40,12 @@ class DeploymentStore:
         self._deployments: dict[str, Deployment] = {}
 
     def seed(
-        self, service: str, version: str, previous_version: str | None, replicas: int, deployed_at: str
+        self,
+        service: str,
+        version: str,
+        previous_version: str | None,
+        replicas: int,
+        deployed_at: str,
     ) -> None:
         """Create or replace the record of ``service``."""
         self._deployments[service] = Deployment(
@@ -56,7 +61,10 @@ class DeploymentStore:
         deployment = self._find(service)
         if not deployment.previous_version:
             raise ToolError(f"no previous version to roll back to for {service}")
-        deployment.version, deployment.previous_version = deployment.previous_version, deployment.version
+        deployment.version, deployment.previous_version = (
+            deployment.previous_version,
+            deployment.version,
+        )
         return deployment.version
 
     def set_replicas(self, service: str, replicas: int) -> None:

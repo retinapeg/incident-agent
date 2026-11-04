@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
+from types import MappingProxyType
 from typing import Any, Mapping
 
 
@@ -46,12 +47,22 @@ class SupportLevel(IntEnum):
 
 
 class Role(str, Enum):
-    """Who is operating or approving. Mapped to a level by ``governance.rbac``."""
+    """Who is operating or approving. ``ROLE_LEVELS`` maps each role to a level."""
 
     L1_ANALYST = "l1_analyst"
     L2_ENGINEER = "l2_engineer"
     L3_SRE = "l3_sre"
     CHANGE_APPROVER = "change_approver"
+
+
+ROLE_LEVELS: Mapping[Role, SupportLevel] = MappingProxyType(
+    {
+        Role.L1_ANALYST: SupportLevel.L1,
+        Role.L2_ENGINEER: SupportLevel.L2,
+        Role.L3_SRE: SupportLevel.L3,
+        Role.CHANGE_APPROVER: SupportLevel.L2,
+    }
+)
 
 
 class ProposalKind(str, Enum):

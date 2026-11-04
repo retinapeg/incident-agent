@@ -77,7 +77,11 @@ class RemediationService:
     """Applies reversible remedies to the world and refuses irreversible ones."""
 
     def __init__(
-        self, metrics: MetricStore, deployments: DeploymentStore, effects: Mapping[str, str], clock: Clock
+        self,
+        metrics: MetricStore,
+        deployments: DeploymentStore,
+        effects: Mapping[str, str],
+        clock: Clock,
     ) -> None:
         unknown = sorted(set(effects.values()) - KNOWN_EFFECTS)
         if unknown:
@@ -108,12 +112,19 @@ class RemediationService:
     ) -> dict[str, Any]:
         """Roll ``service`` back to its previous version and apply the configured effect."""
         previous = self._deployments.get(service)["previous_version"]
-        if target_version is not None and target_version != previous:
-            raise ToolError(f"target_version {target_version!r} is not the previous version {previous!r}")
+        if not isinstance(target_version, str) or target_version != previous:
+            raise ToolError(
+                f"target_version {target_version!r} is not the previous version {previous!r}"
+            )
         version = self._deployments.rollback(service)
         arguments = {"target_version": version, "reason": reason}
         detail = self._apply(ROLLBACK_DEPLOY_SPEC.name, service, arguments)
-        return _output(service, ROLLBACK_DEPLOY_SPEC.name, f"rolled back to {version}; {detail}", version=version)
+        return _output(
+            service,
+            ROLLBACK_DEPLOY_SPEC.name,
+            f"rolled back to {version}; {detail}",
+            version=version,
+        )
 
     def purge_queue(self, service: str, queue: str) -> Mapping[str, Any]:
         """Always refuses: irreversible changes go through a change request."""
@@ -140,7 +151,12 @@ class RemediationService:
 
 
 def _output(service: str, action: str, detail: str, **extra: Any) -> dict[str, Any]:
-    output: dict[str, Any] = {"service": service, "action": action, "applied": True, "detail": detail}
+    output: dict[str, Any] = {
+        "service": service,
+        "action": action,
+        "applied": True,
+        "detail": detail,
+    }
     output.update(extra)
     return output
 

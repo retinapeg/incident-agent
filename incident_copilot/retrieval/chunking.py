@@ -70,7 +70,14 @@ def chunk_markdown(doc_id: str, text: str) -> list[Chunk]:
     title, sections = _split_sections(body)
     metadata = {**front_matter, "title": title, "source": MARKDOWN_SOURCE}
     return [
-        Chunk(f"{doc_id}#{slug(section)}", doc_id, section, section_text, MARKDOWN_SOURCE, dict(metadata))
+        Chunk(
+            f"{doc_id}#{slug(section)}",
+            doc_id,
+            section,
+            section_text,
+            MARKDOWN_SOURCE,
+            dict(metadata),
+        )
         for section, section_text in sections
     ]
 
@@ -110,7 +117,9 @@ def chunk_csv(doc_id: str, text: str) -> list[Chunk]:
         section = values[columns[0]]
         row_text = "; ".join(f"{column}: {value}" for column, value in values.items())
         metadata = {**values, "source": CSV_SOURCE}
-        chunks.append(Chunk(f"{doc_id}#{slug(section)}", doc_id, section, row_text, CSV_SOURCE, metadata))
+        chunks.append(
+            Chunk(f"{doc_id}#{slug(section)}", doc_id, section, row_text, CSV_SOURCE, metadata)
+        )
     return chunks
 
 
@@ -128,7 +137,9 @@ def load_text(filename: str, text: str) -> list[Chunk]:
 
 def load_directory(path: Path) -> list[Chunk]:
     """Chunk every ``*.md`` and ``*.csv`` file directly under ``path``, in name order."""
-    files = sorted(file for file in path.iterdir() if file.is_file() and file.suffix.lower() in SOURCE_SUFFIXES)
+    files = sorted(
+        file for file in path.iterdir() if file.is_file() and file.suffix.lower() in SOURCE_SUFFIXES
+    )
     if not files:
         raise ValueError(f"no runbooks or catalogs found in {path}")
     chunks: list[Chunk] = []

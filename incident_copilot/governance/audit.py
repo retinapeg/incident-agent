@@ -10,13 +10,15 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from incident_copilot.core.models import AuditRecord
 from incident_copilot.governance.redaction import Redactor
 
 if TYPE_CHECKING:
     from incident_copilot.ops.clock import Clock
+
+GENESIS_HASH = "0" * 64
 
 
 def compute_hash(
@@ -57,10 +59,28 @@ def _hash_of(record: AuditRecord) -> str:
     )
 
 
+def verify_chain(records: Sequence[AuditRecord], ticket_id: str | None = None) -> bool:
+    """True when ``records`` form an unbroken chain from ``GENESIS_HASH``.
+
+    Checks sequence numbers from 0, each link to the previous hash, every
+    record hash, and (when given) that every record belongs to ``ticket_id``.
+    """
+    previous_hash = GENESIS_HASH
+    for expected_sequence, record in enumerate(records):
+        if record.sequence != expected_sequence:
+            return False
+        if ticket_id is not None and record.ticket_id != ticket_id:
+            return False
+        if record.previous_hash != previous_hash or record.record_hash != _hash_of(record):
+            return False
+        previous_hash = record.record_hash
+    return True
+
+
 class AuditTrail:
     """Append-only, hash-chained ``AuditRecord`` list for a single ticket."""
 
-    GENESIS = "0" * 64
+    GENESIS = GENESIS_HASH
 
     def __init__(self, clock: Clock, redactor: Redactor, ticket_id: str) -> None:
         self._clock = clock
@@ -71,6 +91,7 @@ class AuditTrail:
     def append(self, event: str, actor: str, payload: Mapping[str, Any]) -> AuditRecord:
         """Normalise and redact ``payload``, chain it to the last record and store it."""
         safe_payload = self._redactor.redact(_json_safe(payload))
+        actor = self._redactor.redact_text(actor)
         sequence, timestamp = len(self._records), self._clock.now()
         previous_hash = self.last_hash()
         record_hash = compute_hash(
@@ -89,14 +110,7 @@ class AuditTrail:
 
     def verify(self) -> bool:
         """True when every sequence number, chain link and record hash still holds."""
-        previous_hash = self.GENESIS
-        for expected_sequence, record in enumerate(self._records):
-            if record.sequence != expected_sequence or record.ticket_id != self._ticket_id:
-                return False
-            if record.previous_hash != previous_hash or record.record_hash != _hash_of(record):
-                return False
-            previous_hash = record.record_hash
-        return True
+        return verify_chain(self._records, self._ticket_id)
 
     def last_hash(self) -> str:
         """Hash of the newest record, or ``GENESIS`` for an empty trail."""

@@ -150,6 +150,8 @@ class ScriptedApprover:
                 f"unknown approver behaviour {behaviour!r}; expected one of "
                 f"{', '.join(sorted(SCRIPTED_BEHAVIOURS))}"
             )
+        if delay_s < 0:
+            raise ValueError(f"delay_s must not be negative: {delay_s}")
         self.principal = principal
         self.behaviour = behaviour
         self.delay_s = delay_s

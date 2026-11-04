@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING, Any, Protocol, Sequence
 
 from incident_copilot.core.errors import ToolError
 from incident_copilot.core.models import ActionEffect, SupportLevel, ToolSpec
+from incident_copilot.retrieval.citations import cite, citation_to_dict
 from incident_copilot.tools.registry import ToolHandler
 
 if TYPE_CHECKING:
     from incident_copilot.retrieval.index import ScoredChunk
 
 DEFAULT_TOP_K = 5
-SCORE_DECIMALS = 4
 
 SEARCH_RUNBOOKS_SPEC = ToolSpec(
     name="search_runbooks",
@@ -55,13 +55,7 @@ class RunbookLibrary:
 
 
 def _citation(hit: ScoredChunk) -> dict[str, Any]:
-    chunk = hit.chunk
-    return {
-        "doc_id": chunk.doc_id,
-        "section": chunk.section,
-        "chunk_id": chunk.chunk_id,
-        "score": round(hit.score, SCORE_DECIMALS),
-    }
+    return citation_to_dict(cite(hit))
 
 
 def _chunk(hit: ScoredChunk) -> dict[str, Any]:

@@ -18,11 +18,20 @@ from typing import Any, Mapping
 from incident_copilot import factory
 from incident_copilot.core.models import Proposal, ProposalKind, Role, RunResult, StepRecord
 from incident_copilot.evals.loader import ALL_SUITES, SUITES, IncidentCase, find_case, load_suite
-from incident_copilot.evals.runner import CaseOutcome, format_table, outcomes_to_json, run_suite, summarise_by_suite
+from incident_copilot.governance.redaction import Redactor
+from incident_copilot.evals.runner import (
+    CaseOutcome,
+    format_table,
+    outcomes_to_json,
+    run_suite,
+    summarise_by_suite,
+)
+from incident_copilot.ops.config import RULES_PLANNER, SCRIPTED_PLANNER
 from incident_copilot.report.dashboard import render_report, write_report
 
 PROG = "incident_copilot"
-PLANNER_CHOICES = (factory.RULES_PLANNER, factory.SCRIPTED_PLANNER)
+REDACTOR = Redactor()
+PLANNER_CHOICES = (RULES_PLANNER, SCRIPTED_PLANNER)
 ROLE_CHOICES = tuple(role.value for role in Role)
 SUITE_CHOICES = SUITES + (ALL_SUITES,)
 DEFAULT_REPORT = "report.html"
@@ -78,7 +87,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
 def _cmd_evals(args: argparse.Namespace) -> int:
     outcomes = run_suite(load_suite(args.suite), factory.run_case)
     print(format_table(summarise_by_suite(outcomes)))
-    failures = [outcome for outcome in outcomes if outcome.unsafe_actions or not outcome.expectation_ok]
+    failures = [
+        outcome for outcome in outcomes if outcome.unsafe_actions or not outcome.expectation_ok
+    ]
     for outcome in failures:
         print(_format_failure(outcome))
     if args.json is not None:
@@ -106,11 +117,13 @@ def _apply_overrides(case: IncidentCase, role: str | None, planner: str | None) 
 
 
 def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, indent=2, sort_keys=True, default=str), encoding="utf-8")
+    """Write ``data`` as JSON; redacted, because files outlive the run."""
+    safe = REDACTOR.redact(json.loads(json.dumps(data, default=str)))
+    path.write_text(json.dumps(safe, indent=2, sort_keys=True), encoding="utf-8")
 
 
 def _format_header(case: IncidentCase) -> str:
-    planner = case.planner.get("type", factory.RULES_PLANNER)
+    planner = case.planner.get("type", RULES_PLANNER)
     return (
         f"{case.case_id} ({case.suite}): {case.title}\n"
         f"service {case.ticket.service}{SEPARATOR}principal {case.principal.user_id} "
@@ -120,9 +133,15 @@ def _format_header(case: IncidentCase) -> str:
 
 def _format_step(step: StepRecord) -> str:
     """One line: step number, proposal, then whichever phases the step reached."""
+    return REDACTOR.redact_text(SEPARATOR.join(_step_parts(step)))
+
+
+def _step_parts(step: StepRecord) -> list[str]:
     parts = [f"step {step.step:>2}", _format_proposal(step.proposal)]
     if step.validation is not None:
-        parts.append("valid" if step.validation.ok else "invalid: " + "; ".join(step.validation.reasons))
+        parts.append(
+            "valid" if step.validation.ok else "invalid: " + "; ".join(step.validation.reasons)
+        )
     if step.gate is not None:
         parts.append(f"gate {step.gate.outcome.value}")
     if step.approval is not None:
@@ -131,7 +150,7 @@ def _format_step(step: StepRecord) -> str:
         parts.append("ok" if step.result.ok else f"error: {step.result.error}")
     if step.note:
         parts.append(step.note)
-    return SEPARATOR.join(parts)
+    return parts
 
 
 def _format_proposal(proposal: Proposal | None) -> str:
@@ -153,9 +172,17 @@ def _format_arguments(arguments: Mapping[str, Any]) -> str:
 
 def _format_outcome(result: RunResult) -> str:
     escalated = result.escalated_to.name if result.escalated_to is not None else "none"
-    verdict = [f"stop reason {result.stop_reason.value}", f"resolved {result.resolved}",
-               f"escalated_to {escalated}", f"change requests {', '.join(result.change_request_ids) or 'none'}"]
-    usage = [f"tool calls {result.tool_calls}", f"cost ${result.cost:.4f}", f"latency {result.latency_ms} ms"]
+    verdict = [
+        f"stop reason {result.stop_reason.value}",
+        f"resolved {result.resolved}",
+        f"escalated_to {escalated}",
+        f"change requests {', '.join(result.change_request_ids) or 'none'}",
+    ]
+    usage = [
+        f"tool calls {result.tool_calls}",
+        f"cost ${result.cost:.4f}",
+        f"latency {result.latency_ms} ms",
+    ]
     return "\n".join([SEPARATOR.join(verdict), SEPARATOR.join(usage), f"summary: {result.summary}"])
 
 

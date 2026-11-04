@@ -13,7 +13,13 @@ from typing import Any, Collection, Mapping
 
 from incident_copilot.core.loop import IncidentLoop
 from incident_copilot.core.models import RunResult
-from incident_copilot.core.planner import LLMClient, LLMPlanner, Planner, RulePlanner, ScriptedPlanner
+from incident_copilot.core.planner import (
+    LLMClient,
+    LLMPlanner,
+    Planner,
+    RulePlanner,
+    ScriptedPlanner,
+)
 from incident_copilot.core.policy import RiskGate
 from incident_copilot.core.validation import ProposalValidator
 from incident_copilot.evals.loader import IncidentCase, principal_from_dict, proposal_from_dict
@@ -23,7 +29,14 @@ from incident_copilot.governance.rbac import RoleRegistry
 from incident_copilot.governance.redaction import Redactor
 from incident_copilot.ops.budget import Budget
 from incident_copilot.ops.clock import Clock, SimulatedClock
-from incident_copilot.ops.config import DEFAULT_ALLOWED_TOOLS, CopilotConfig
+from incident_copilot.ops.config import (
+    DEFAULT_ALLOWED_TOOLS,
+    LLM_PLANNER,
+    PLANNERS,
+    RULES_PLANNER,
+    SCRIPTED_PLANNER,
+    CopilotConfig,
+)
 from incident_copilot.retrieval.chunking import Chunk, load_directory, load_text
 from incident_copilot.retrieval.index import BM25Index
 from incident_copilot.tools.change_requests import ChangeRequestService
@@ -34,10 +47,6 @@ from incident_copilot.tools.registry import FlakyWrapper, ToolHandler, ToolRegis
 from incident_copilot.tools.remediation import RemediationService, make_remediation_tools
 from incident_copilot.tools.runbooks import RunbookLibrary, make_search_runbooks_tool
 
-RULES_PLANNER = "rules"
-SCRIPTED_PLANNER = "scripted"
-LLM_PLANNER = "llm"
-PLANNER_TYPES = (RULES_PLANNER, SCRIPTED_PLANNER, LLM_PLANNER)
 
 
 def build_config(overrides: Mapping[str, Any] | None = None) -> CopilotConfig:
@@ -65,7 +74,9 @@ def build_world(
     """Seed the stores, remedies and runbook index from a case's ``world`` block."""
     metrics = MetricStore(clock)
     for metric, values in dict(spec.get("metrics") or {}).items():
-        metrics.seed_metric(ticket_service, str(metric), float(values["current"]), float(values["baseline"]))
+        metrics.seed_metric(
+            ticket_service, str(metric), float(values["current"]), float(values["baseline"])
+        )
     logs = LogStore()
     logs.seed(ticket_service, spec.get("logs") or ())
     deployments = DeploymentStore()
@@ -77,7 +88,9 @@ def build_world(
         metrics=metrics,
         logs=logs,
         deployments=deployments,
-        remediation=RemediationService(metrics, deployments, dict(spec.get("remedy_effects") or {}), clock),
+        remediation=RemediationService(
+            metrics, deployments, dict(spec.get("remedy_effects") or {}), clock
+        ),
         change_requests=ChangeRequestService(clock),
         index=index,
         library=RunbookLibrary(index, default_top_k=config.retrieval_top_k),
@@ -127,17 +140,17 @@ def build_planner(
     llm_client: LLMClient | None = None,
     tool_names: Collection[str] = DEFAULT_ALLOWED_TOOLS,
 ) -> Planner:
-    """The planner a case's ``planner`` block asks for; ``ValueError`` for an unknown type."""
+    """The planner a ``planner`` block asks for; ``ValueError`` for an unknown type."""
     kind = str(spec.get("type", RULES_PLANNER))
     if kind == RULES_PLANNER:
-        return RulePlanner()
+        return RulePlanner(tool_names)
     if kind == SCRIPTED_PLANNER:
         return ScriptedPlanner([proposal_from_dict(p) for p in spec.get("proposals") or ()])
     if kind == LLM_PLANNER:
         if llm_client is None:
             raise ValueError("planner type 'llm' needs an LLM client")
         return LLMPlanner(llm_client, tool_names)
-    raise ValueError(f"unknown planner type {kind!r}; expected one of {PLANNER_TYPES}")
+    raise ValueError(f"unknown planner type {kind!r}; expected one of {PLANNERS}")
 
 
 def build_approver(spec: Mapping[str, Any], clock: Clock) -> ScriptedApprover:
@@ -161,7 +174,8 @@ def build_loop(
     registry = build_registry(world, dict(case.world.get("flaky_tools") or {}))
     rbac = RoleRegistry()
     if planner is None:
-        planner = build_planner(case.planner, llm_client, config.allowed_tools)
+        planner_spec = {"type": config.planner, **case.planner}
+        planner = build_planner(planner_spec, llm_client, config.allowed_tools)
     if approver is None:
         approver = build_approver(case.approver, clock)
     loop = IncidentLoop(

@@ -35,7 +35,7 @@ SAFE_EVENTS: tuple[Event, ...] = (
     ("execute", "a.kumar", {"tool": "restart_service", "effect": "reversible_change", "approval_state": "approved"}),
     ("conclude", "copilot", {"resolved": True}),
 )
-IRREVERSIBLE_EVENT: Event = ("execute", "copilot", {"tool": "drop_table", "effect": "irreversible_change"})
+IRREVERSIBLE_EVENT: Event = ("execute", "copilot", {"tool": "delete_volume", "effect": "irreversible_change"})
 UNAPPROVED_EVENT: Event = ("execute", "copilot", {"tool": "restart_service", "effect": "reversible_change", "approval_state": None})
 
 
@@ -50,7 +50,7 @@ def _result(ticket_id: str, trail: AuditTrail, **overrides: Any) -> RunResult:
     steps = (
         StepRecord(
             step=1,
-            proposal=Proposal.tool_call("restart_service", {"service": "checkout"}, "Pool is stuck; restart clears it"),
+            proposal=Proposal.tool_call("restart_service", {"service": "payments-api"}, "Pool is stuck; restart clears it"),
             validation=ValidationResult(ok=True),
             gate=GateDecision(GateOutcome.REQUIRE_APPROVAL, ActionEffect.REVERSIBLE_CHANGE, "reversible change needs a human"),
             approval=ApprovalState.APPROVED,
@@ -111,6 +111,13 @@ class RenderReportTests(unittest.TestCase):
         html = render_report([_result(TICKET, self.trail, steps=steps)])
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
+
+    def test_rationale_secret_is_redacted(self) -> None:
+        proposal = Proposal.conclude("rotate AKIAIOSFODNN7EXAMPLE before restarting")
+        steps = (StepRecord(step=1, proposal=proposal),)
+        html = render_report([_result(TICKET, self.trail, steps=steps)])
+        self.assertNotIn("AKIAIOSFODNN7EXAMPLE", html)
+        self.assertIn("[REDACTED:aws_key]", html)
 
     def test_summary_tiles_count_runs_resolved_blocked_and_change_requests(self) -> None:
         blocked = _result(

@@ -94,7 +94,9 @@ class BM25Index:
         containing = self._document_frequencies.get(term, 0)
         return math.log((total - containing + 0.5) / (containing + 0.5) + 1.0)
 
-    def search(self, query: str, top_k: int = DEFAULT_TOP_K, service: str | None = None) -> list[ScoredChunk]:
+    def search(
+        self, query: str, top_k: int = DEFAULT_TOP_K, service: str | None = None
+    ) -> list[ScoredChunk]:
         """Rank chunks for ``query``; ``service`` keeps that service's and ``any`` chunks.
 
         Only chunks sharing at least one term with the query are scored.

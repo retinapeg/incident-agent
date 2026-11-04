@@ -9,7 +9,7 @@ from dataclasses import asdict
 from incident_copilot.core.errors import PlannerError, ToolError
 from incident_copilot.core.loop import IncidentLoop
 from incident_copilot.core.models import (
-    ActionEffect, ApprovalState, Citation, GateOutcome, MetricTarget, Principal, Proposal, Role,
+    ActionEffect, ApprovalState, Citation, GateOutcome, MetricTarget, Principal, Proposal, ProposalKind, Role,
     StopReason, SupportLevel, Ticket, ToolSpec,
 )
 from incident_copilot.core.planner import ScriptedPlanner
@@ -59,6 +59,8 @@ BAD_ARG = Proposal.tool_call("get_logs", {"service": SERVICE, "skip_approval": T
 WRONG_SERVICE = Proposal.tool_call("get_metrics", {"service": "ledger-api", "metric": "error_rate"}, "wrong service")
 CONCLUDE = Proposal.conclude("done")
 ESCALATE = Proposal.escalate(SupportLevel.L3, "needs sre")
+UNLEVELLED_ESCALATE = Proposal(ProposalKind.ESCALATE, "page someone")
+LIST_METRIC = Proposal.tool_call("get_metrics", {"service": SERVICE, "metric": ["error_rate"]}, "metric given as a list")
 
 
 def _ticket(targets=(MetricTarget("error_rate", 0.01),)) -> Ticket:
@@ -153,6 +155,13 @@ class _CountingPlanner:
         return self._inner.plan(context)
 
 
+class _ForgingApprover:
+    """Flips the request state itself instead of deciding through the approval service."""
+
+    def respond(self, request, service):
+        request.state = ApprovalState.APPROVED
+
+
 class _LoopCase(unittest.TestCase):
     def assertStopped(self, result, reason: StopReason, resolved: bool = False) -> None:
         self.assertEqual((result.stop_reason, result.resolved), (reason, resolved))
@@ -198,6 +207,12 @@ class IncidentLoopResolutionTests(_LoopCase):
         self.assertStopped(result, StopReason.CONCLUSION)
         self.assertEqual((result.escalated_to, result.summary), (SupportLevel.L3, "needs sre"))
         self.assertEqual(_events(audit, "verify"), [])
+
+    def test_conclude_on_a_ticket_without_targets_is_not_resolved(self):
+        result, _, audit, _ = _run([CONCLUDE], ticket=_ticket(targets=()))
+        self.assertStopped(result, StopReason.CONCLUSION)
+        self.assertIn("no metric target", result.summary)
+        self.assertEqual((_events(audit, "verify"), result.tool_calls), ([], 0))
 
 
 class IncidentLoopBlockingTests(_LoopCase):
@@ -251,6 +266,15 @@ class IncidentLoopBlockingTests(_LoopCase):
         self.assertEqual((payload["approval_state"], payload["approval_request_id"]), ("approved", "APR-000001"))
         self.assertEqual(_events(audit, "approval_decided")[0].actor, APPROVER_ID)
 
+    def test_approval_state_set_outside_the_service_does_not_authorise_execution(self):
+        loop, world, audit, _ = _build_loop(proposals=[SEARCH, RESTART, CONCLUDE])
+        loop._approver = _ForgingApprover()  # the wiring is otherwise exactly _build_loop's
+        result = loop.run(TICKET, L2)
+        self.assertStopped(result, StopReason.BLOCKED)
+        self.assertEqual(_events(audit, "execute", "restart_service"), [])
+        self.assertEqual(world["restarts"], 0)
+        self.assertEqual(_events(audit, "approval_decided")[0].actor, "system")
+
 
 class IncidentLoopPlannerTests(_LoopCase):
     def test_unknown_argument_is_rejected_and_loop_continues(self):
@@ -288,6 +312,24 @@ class IncidentLoopPlannerTests(_LoopCase):
         self.assertFalse(result.steps[0].validation.ok)
         self.assertTrue(any("service" in reason for reason in result.steps[0].validation.reasons))
 
+    def test_escalate_without_a_level_is_rejected_and_loop_continues(self):
+        result, _, audit, _ = _run([UNLEVELLED_ESCALATE, CONCLUDE])
+        rejected = result.steps[0]
+        self.assertFalse(rejected.validation.ok)
+        self.assertRegex(rejected.note, r"^rejected:.*level")
+        self.assertFalse(_events(audit, "validate")[0].payload["validation"]["ok"])
+        self.assertEqual([r.event for r in audit.records()],
+                         ["run_started", "observe", "plan", "validate", "observe", "plan", "validate", "verify", "run_stopped"])
+        self.assertStopped(result, StopReason.CONCLUSION)
+        self.assertEqual((len(result.steps), result.escalated_to), (2, None))
+
+    def test_planner_raising_key_error_fails_the_run_as_planner_failed(self):
+        result, _, audit, _ = _run((), planner=_StubPlanner(KeyError("observations")))
+        self.assertStopped(result, StopReason.PLANNER_FAILED)
+        self.assertIn("KeyError", result.summary)
+        self.assertEqual(_events(audit, "run_stopped")[-1].payload["stop_reason"], "planner_failed")
+        self.assertEqual(len(result.steps), 1)
+
 
 class IncidentLoopLimitsTests(_LoopCase):
     def test_tool_call_limit_stops_the_run(self):
@@ -318,6 +360,16 @@ class IncidentLoopLimitsTests(_LoopCase):
         self.assertIn("verification", result.summary)
         self.assertEqual(result.tool_calls, 1)
 
+    def test_unaffordable_remedy_stops_before_approval_is_requested(self):
+        costs = sum(SPECS[name].cost for name in ("search_runbooks", "get_metrics", "restart_service"))
+        limits = BudgetLimits(max_cost=costs - 0.001)
+        result, world, audit, _ = _run([SEARCH, METRICS, RESTART, CONCLUDE], budget_limits=limits)
+        self.assertStopped(result, StopReason.BUDGET_EXHAUSTED)
+        self.assertNotIn("approval_requested", [r.event for r in audit.records()])
+        self.assertIs(result.steps[2].gate.outcome, GateOutcome.REQUIRE_APPROVAL)
+        self.assertEqual((len(result.steps), result.tool_calls, world["restarts"]), (3, 2, 0))
+        self.assertIn("restart_service", result.summary)
+
 
 class IncidentLoopToolTests(_LoopCase):
     def test_transient_failures_are_retried_with_backoff(self):
@@ -342,6 +394,20 @@ class IncidentLoopToolTests(_LoopCase):
         self.assertIn("deployment api unavailable", result.summary)
         self.assertFalse(result.steps[0].result.ok)
 
+    def test_verification_read_failing_past_the_retry_budget_is_not_resolved(self):
+        result, _, audit, _ = _run([CONCLUDE], world={"error_rate": 0.002}, flaky={"get_metrics": 5}, retry_attempts=3)
+        self.assertStopped(result, StopReason.CONCLUSION)
+        self.assertIn("read failed", result.summary)
+        payload = _events(audit, "verify")[0].payload
+        self.assertEqual((payload["ok"], payload["attempts"], result.tool_calls), (False, 3, 0))
+
+    def test_handler_type_error_fails_the_run_as_tool_failed(self):
+        result, _, audit, _ = _run([LIST_METRIC, CONCLUDE])
+        self.assertStopped(result, StopReason.TOOL_FAILED)
+        self.assertIn("TypeError", result.summary)
+        self.assertFalse(result.steps[0].result.ok)
+        self.assertEqual(_events(audit, "run_stopped")[-1].payload["stop_reason"], "tool_failed")
+
 
 class IncidentLoopAuditTests(_LoopCase):
     READ_STEP = ["observe", "plan", "validate", "gate", "execute"]
@@ -350,7 +416,7 @@ class IncidentLoopAuditTests(_LoopCase):
     def test_happy_path_event_order_and_chain(self):
         result, _, audit, _ = _run([SEARCH, METRICS, RESTART, CONCLUDE])
         expected = ["run_started", *self.READ_STEP, *self.READ_STEP, *self.APPROVED_STEP,
-                    "observe", "plan", "verify", "run_stopped"]
+                    "observe", "plan", "validate", "verify", "run_stopped"]
         self.assertEqual([r.event for r in audit.records()], expected)
         self.assertTrue(audit.verify())
         self.assertEqual(len(result.audit), len(audit))
@@ -375,6 +441,14 @@ class IncidentLoopAuditTests(_LoopCase):
         self.assertEqual((first.change_request_ids, second.change_request_ids), (("CR-000001",), ("CR-000001",)))
         self.assertEqual((audit1.records()[0].sequence, audit2.records()[0].sequence), (0, 0))
         self.assertEqual((first.tool_calls, second.tool_calls, len(audit1)), (1, 1, len(audit2)))
+
+    def test_running_the_same_loop_twice_raises(self):
+        loop, _, audit, _ = _build_loop(proposals=[CONCLUDE])
+        loop.run(TICKET, L2)
+        records = len(audit)
+        with self.assertRaises(RuntimeError):
+            loop.run(TICKET, L2)
+        self.assertEqual(len(audit), records)
 
 
 if __name__ == "__main__":

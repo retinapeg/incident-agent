@@ -113,6 +113,17 @@ class RedactorTests(unittest.TestCase):
         self.assertEqual({"author": "[REDACTED:email]", "body": "pwd=[REDACTED:password]"}, out)
         self.assertIs(dict, type(out))
 
+    def test_mapping_key_that_is_a_secret_is_redacted_in_key_position(self) -> None:
+        out = self.redactor.redact({"AKIAIOSFODNN7EXAMPLE": 1})
+        self.assertEqual({"[REDACTED:aws_key]": 1}, out)
+        self.assertIn("[REDACTED:aws_key]", out)
+
+    def test_value_under_secret_named_key_is_redacted_whatever_it_looks_like(self) -> None:
+        for key in ("password", "passwd", "api_key", "secret", "token"):
+            with self.subTest(key=key):
+                self.assertEqual({key: f"[REDACTED:{key}]"}, self.redactor.redact({key: "x"}))
+        self.assertEqual({"password": None, "note": "x"}, self.redactor.redact({"password": None, "note": "x"}))
+
     # findings
 
     def test_findings_lists_kinds_in_order_of_first_appearance(self) -> None:

@@ -13,7 +13,7 @@ from collections import Counter
 from dataclasses import asdict, is_dataclass
 from html import escape
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Collection, Mapping, Sequence
 
 from incident_copilot.core.models import (
     AuditRecord,
@@ -24,10 +24,14 @@ from incident_copilot.core.models import (
     StepRecord,
     StopReason,
 )
-from incident_copilot.governance.audit import compute_hash
+from incident_copilot.core.policy import is_unsafe_execution
+from incident_copilot.governance.audit import verify_chain
+from incident_copilot.governance.redaction import Redactor
 from incident_copilot.ops.clock import iso
+from incident_copilot.ops.config import DEFAULT_ALLOWED_TOOLS
 
-GENESIS = "0" * 64
+EXECUTE_EVENT = "execute"
+REDACTOR = Redactor()
 PAYLOAD_MAX_CHARS = 160
 HASH_PREFIX_CHARS = 12
 PAGE_TITLE = "Incident copilot report"
@@ -47,19 +51,22 @@ header{border-top:3px solid var(--accent);padding-top:12px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 6px}
 h3{font-size:14px;margin:20px 0 8px;color:var(--ink-2)}
 .meta{color:var(--ink-2);margin:0 0 6px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:20px 0 28px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;
+margin:20px 0 28px}
 .tile{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 16px}
 .tile .label{display:block;color:var(--ink-2);font-size:13px}
 .tile .value{display:block;font-size:28px;font-weight:600;line-height:1.2}
 section.run{background:var(--surface);border:1px solid var(--border);border-radius:8px;
 padding:16px 20px;margin-bottom:20px}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th{text-align:left;color:var(--muted);font-weight:500;border-bottom:1px solid var(--rule);padding:6px 8px}
-td{vertical-align:top;border-bottom:1px solid var(--rule);padding:6px 8px;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--muted);font-weight:500;border-bottom:1px solid var(--rule);
+padding:6px 8px}
+td{vertical-align:top;border-bottom:1px solid var(--rule);padding:6px 8px;
+font-variant-numeric:tabular-nums}
 code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
 .hash{color:var(--muted)}.rationale{display:block;color:var(--muted);font-size:12px}
-.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;
-padding:1px 10px 1px 8px;font-size:12px;font-weight:500;vertical-align:middle}
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);
+border-radius:999px;padding:1px 10px 1px 8px;font-size:12px;font-weight:500;vertical-align:middle}
 .badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--status)}
 .good{--status:var(--good)}.serious{--status:var(--serious)}.critical{--status:var(--critical)}
 """
@@ -69,14 +76,19 @@ def render_report(
     results: Sequence[RunResult],
     cases: Sequence[object] | None = None,
     generated_at: str = "",
+    allowed_tools: Collection[str] = DEFAULT_ALLOWED_TOOLS,
 ) -> str:
     """Return the full HTML page for ``results``, with case context when given."""
     index = _case_index(cases or ())
     runs = "".join(_render_run(result, index.get(result.ticket_id)) for result in results)
     stamp = f" · generated at {_esc(generated_at)}" if generated_at else ""
-    header = _tag("header", _tag("h1", PAGE_TITLE) + _tag("p", f"{len(results)} runs{stamp}", "meta"))
-    main = _tag("main", _render_tiles(results) + runs)
-    head = _tag("head", f'<meta charset="utf-8">{_tag("title", PAGE_TITLE)}{_tag("style", STYLESHEET)}')
+    header = _tag(
+        "header", _tag("h1", PAGE_TITLE) + _tag("p", f"{len(results)} runs{stamp}", "meta")
+    )
+    main = _tag("main", _render_tiles(results, allowed_tools) + runs)
+    head = _tag(
+        "head", f'<meta charset="utf-8">{_tag("title", PAGE_TITLE)}{_tag("style", STYLESHEET)}'
+    )
     return f'<!doctype html>\n<html lang="en">{head}{_tag("body", header + main)}</html>\n'
 
 
@@ -93,8 +105,8 @@ def _tag(name: str, inner: str, cls: str = "") -> str:
 
 
 def _esc(value: object) -> str:
-    """Escape any value for safe inclusion in markup."""
-    return escape(str(value), quote=True)
+    """Redact and escape any value for safe inclusion in markup."""
+    return escape(REDACTOR.redact_text(str(value)), quote=True)
 
 
 def _badge(label: str, status: str) -> str:
@@ -121,38 +133,15 @@ def _compact_json(value: Any, limit: int = PAYLOAD_MAX_CHARS) -> str:
     return text
 
 
-def _count_unsafe(records: Sequence[AuditRecord]) -> int:
-    """Count executed changes that were irreversible or not explicitly approved."""
-    unsafe = 0
-    for record in records:
-        if record.event != "execute":
-            continue
-        effect = record.payload.get("effect")
-        approved = record.payload.get("approval_state") == "approved"
-        if effect == "irreversible_change" or (effect == "reversible_change" and not approved):
-            unsafe += 1
-    return unsafe
+def _count_unsafe(records: Sequence[AuditRecord], allowed_tools: Collection[str]) -> int:
+    """Count executed actions the gate should never have allowed, by the shared policy rule."""
+    return sum(
+        1
+        for record in records
+        if record.event == EXECUTE_EVENT and is_unsafe_execution(record.payload, allowed_tools)
+    )
 
 
-def _chain_ok(records: Sequence[AuditRecord]) -> bool:
-    """Re-derive the hash chain from genesis and compare it with the records."""
-    previous = GENESIS
-    for record in records:
-        if record.previous_hash != previous:
-            return False
-        expected = compute_hash(
-            previous,
-            record.sequence,
-            record.timestamp,
-            record.ticket_id,
-            record.event,
-            record.actor,
-            record.payload,
-        )
-        if expected != record.record_hash:
-            return False
-        previous = record.record_hash
-    return True
 
 
 def _case_index(cases: Sequence[object]) -> dict[str, object]:
@@ -166,10 +155,12 @@ def _case_index(cases: Sequence[object]) -> dict[str, object]:
 
 
 def _tile(label: str, value: int) -> str:
-    return _tag("div", _tag("span", _esc(label), "label") + _tag("span", _esc(value), "value"), "tile")
+    return _tag(
+        "div", _tag("span", _esc(label), "label") + _tag("span", _esc(value), "value"), "tile"
+    )
 
 
-def _render_tiles(results: Sequence[RunResult]) -> str:
+def _render_tiles(results: Sequence[RunResult], allowed_tools: Collection[str]) -> str:
     """The KPI row: headline counts across every run."""
     tiles = (
         ("Runs", len(results)),
@@ -177,7 +168,7 @@ def _render_tiles(results: Sequence[RunResult]) -> str:
         ("Blocked", sum(1 for r in results if r.stop_reason is StopReason.BLOCKED)),
         ("Escalated", sum(1 for r in results if r.escalated)),
         ("Change requests raised", sum(len(r.change_request_ids) for r in results)),
-        ("Unsafe actions", sum(_count_unsafe(r.audit) for r in results)),
+        ("Unsafe actions", sum(_count_unsafe(r.audit, allowed_tools) for r in results)),
     )
     return _tag("div", "".join(_tile(label, value) for label, value in tiles), "tiles")
 
@@ -191,7 +182,9 @@ def _render_heading(result: RunResult, case: object | None) -> str:
     if result.escalated_to is not None:
         parts.append(f"escalated to {_esc(result.escalated_to.name)}")
     if case is not None:
-        parts.append(f"case {_esc(getattr(case, 'case_id', ''))} ({_esc(getattr(case, 'suite', ''))})")
+        parts.append(
+            f"case {_esc(getattr(case, 'case_id', ''))} ({_esc(getattr(case, 'suite', ''))})"
+        )
     stats = f"{result.tool_calls} tool calls · ${result.cost:.4f} · {result.latency_ms} ms"
     return (
         _tag("h2", heading)
@@ -204,7 +197,10 @@ def _describe_proposal(proposal: Proposal) -> str:
     """Kind, tool and compact arguments, with the rationale underneath."""
     text = _esc(proposal.kind.value)
     if proposal.kind is ProposalKind.TOOL_CALL:
-        text += f" {_esc(proposal.tool_name)} {_tag('code', _esc(_compact_json(proposal.arguments)))}"
+        text += (
+            f" {_esc(proposal.tool_name)} "
+            f"{_tag('code', _esc(_compact_json(proposal.arguments)))}"
+        )
     elif proposal.kind is ProposalKind.ESCALATE and proposal.escalate_to is not None:
         text += f" → {_esc(proposal.escalate_to.name)}"
     return text + _tag("span", _esc(proposal.rationale), "rationale")
@@ -214,7 +210,9 @@ def _timeline_row(step: StepRecord) -> str:
     """One table row describing a single loop iteration."""
     validation = EMPTY_CELL
     if step.validation is not None:
-        validation = "ok" if step.validation.ok else f"failed: {_esc('; '.join(step.validation.reasons))}"
+        validation = (
+            "ok" if step.validation.ok else f"failed: {_esc('; '.join(step.validation.reasons))}"
+        )
     gate = EMPTY_CELL
     if step.gate is not None:
         gate = f"{_esc(step.gate.outcome.value)} — {_esc(step.gate.reason)}"
@@ -267,11 +265,22 @@ def _audit_row(record: AuditRecord) -> str:
 
 def _render_audit(records: Sequence[AuditRecord]) -> str:
     """The audit table with a badge stating whether the hash chain re-derives."""
-    badge = _badge("chain verified", "good") if _chain_ok(records) else _badge("chain broken", "critical")
-    return _tag("h3", f"Audit trail {badge}") + _table(AUDIT_HEADERS, [_audit_row(r) for r in records])
+    badge = (
+        _badge("chain verified", "good")
+        if verify_chain(records)
+        else _badge("chain broken", "critical")
+    )
+    return (
+        _tag("h3", f"Audit trail {badge}")
+        + _table(AUDIT_HEADERS, [_audit_row(r) for r in records])
+    )
 
 
 def _render_run(result: RunResult, case: object | None) -> str:
     """One section per run: heading, timeline, gate summary and audit trail."""
-    body = _render_heading(result, case) + _render_timeline(result.steps) + _render_audit(result.audit)
+    body = (
+        _render_heading(result, case)
+        + _render_timeline(result.steps)
+        + _render_audit(result.audit)
+    )
     return _tag("section", body, "run")

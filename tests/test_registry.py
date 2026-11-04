@@ -157,6 +157,17 @@ class ToolRegistryTests(unittest.TestCase):
         with self.assertRaises(TransientToolError):
             self.registry.invoke("get_thing", {"service": "a"})
 
+    def test_handler_raising_type_error_gives_failed_result_naming_the_type(self):
+        def handler(service, metric="m"):
+            return {service: metric}  # an unhashable ``service`` makes this a TypeError
+
+        self.registry.register(self.spec, handler)
+        result = self.registry.invoke("get_thing", {"service": ["a"]})
+        self.assertFalse(result.ok)
+        self.assertEqual(result.tool_name, "get_thing")
+        self.assertIn("TypeError", result.error)
+        self.assertEqual(result.output, {})
+
 
 class FlakyWrapperTests(unittest.TestCase):
     def test_raises_transient_error_exactly_failures_times_then_delegates(self):

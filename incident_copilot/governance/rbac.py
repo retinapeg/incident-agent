@@ -7,20 +7,11 @@ approve their own request (four-eyes).
 """
 from __future__ import annotations
 
-from types import MappingProxyType
 from typing import Mapping
 
 from incident_copilot.core.errors import PermissionDenied
-from incident_copilot.core.models import Principal, Role, SupportLevel, ToolSpec
+from incident_copilot.core.models import ROLE_LEVELS, Principal, Role, SupportLevel, ToolSpec
 
-ROLE_LEVELS: Mapping[Role, SupportLevel] = MappingProxyType(
-    {
-        Role.L1_ANALYST: SupportLevel.L1,
-        Role.L2_ENGINEER: SupportLevel.L2,
-        Role.L3_SRE: SupportLevel.L3,
-        Role.CHANGE_APPROVER: SupportLevel.L2,
-    }
-)
 APPROVER_ROLES: frozenset[Role] = frozenset({Role.CHANGE_APPROVER, Role.L3_SRE})
 UNKNOWN_LEVEL = "unknown level"
 

@@ -10,7 +10,9 @@ from incident_copilot.core.errors import PlannerError
 from incident_copilot.core.models import (
     Citation, MetricTarget, PlanningContext, Principal, Proposal, ProposalKind, Role, SupportLevel, Ticket, ToolResult,
 )
-from incident_copilot.core.planner import LLMPlanner, RemedyCandidate, RulePlanner, ScriptedPlanner, parse_remedy_chunk
+from incident_copilot.core.planner import (
+    MAX_REPLY_CHARS, LLMPlanner, RemedyCandidate, RulePlanner, ScriptedPlanner, parse_remedy_chunk, proposal_from_reply,
+)
 
 SERVICE = "payments-api"
 TITLE = "payments-api 5xx spike after release"
@@ -261,6 +263,24 @@ class RulePlannerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first, RulePlanner().plan(context))
 
+    def test_scale_never_proposes_fewer_replicas_than_are_running(self) -> None:
+        catalog = {**CATALOG, "text": CATALOG["text"].replace("scale_max_replicas: 6", "scale_max_replicas: 12")}
+        for running, replicas in ((20, 20), (4, 8)):
+            with self.subTest(running=running):
+                observations = _investigated([_scale(), catalog], POOL_LOGS, extra=(_deployment_result(replicas=running),))
+                proposal = self.planner.plan(_context(observations=observations))
+                self._assert_tool_call(proposal, "scale_service", {"service": SERVICE, "replicas": replicas}, (_citation_of(_scale()),))
+
+    def test_tool_names_skip_remedies_the_planner_may_not_call(self) -> None:
+        observations = _investigated([_restart(), _rollback()], OOM_LOGS, extra=(_deployment_result(),))
+        reads = ("search_runbooks", "get_metrics", "get_logs", "get_deployment")
+        without_restart = RulePlanner(tool_names=(*reads, "rollback_deploy"))
+        proposal = without_restart.plan(_context(observations=observations))
+        self._assert_tool_call(proposal, "rollback_deploy", ROLLBACK_ARGS, (_citation_of(_rollback()),))
+        self._assert_terminal(RulePlanner(tool_names=reads).plan(_context(observations=observations)), ProposalKind.ESCALATE, SupportLevel.L3)
+        unrestricted = self.planner.plan(_context(observations=observations))
+        self._assert_tool_call(unrestricted, "restart_service", {"service": SERVICE}, (_citation_of(_restart()),))
+
 
 class ScriptedPlannerTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -343,6 +363,12 @@ class LLMPlannerTests(unittest.TestCase):
         (system, _), = client.calls
         for name in TOOL_NAMES:
             self.assertIn(name, system)
+
+    def test_reply_longer_than_max_reply_chars_raises_planner_error(self) -> None:
+        reply = '{"kind": "conclude", "rationale": "' + "[" * 100_000 + '"}'
+        self.assertGreater(len(reply), MAX_REPLY_CHARS)
+        with self.assertRaises(PlannerError):
+            proposal_from_reply(reply)
 
 
 if __name__ == "__main__":

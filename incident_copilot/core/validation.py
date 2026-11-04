@@ -8,7 +8,15 @@ from __future__ import annotations
 
 from typing import Protocol, Sequence
 
-from incident_copilot.core.models import Citation, Proposal, ProposalKind, Ticket, ToolSpec, ValidationResult
+from incident_copilot.retrieval.citations import format_citation, missing_citations
+from incident_copilot.core.models import (
+    Citation,
+    Proposal,
+    ProposalKind,
+    Ticket,
+    ToolSpec,
+    ValidationResult,
+)
 
 SERVICE_ARG = "service"
 
@@ -28,17 +36,18 @@ class ProposalValidator:
         self._registry = registry
         self._allowed_tools = frozenset(allowed_tools)
 
-    def validate(self, proposal: Proposal, ticket: Ticket, retrieved: Sequence[Citation]) -> ValidationResult:
+    def validate(
+        self, proposal: Proposal, ticket: Ticket, retrieved: Sequence[Citation]
+    ) -> ValidationResult:
         """Validate one proposal against the ticket and the retrieved citations."""
         reasons = [self._check_conclusion(proposal), self._check_tool_allowed(proposal)]
         name = proposal.tool_name
         if proposal.kind is ProposalKind.TOOL_CALL and name and self._registry.has(name):
             spec = self._registry.get(name)
-            retrieved_keys = frozenset(citation.key for citation in retrieved)
             reasons.append(self._check_arguments(proposal, spec))
             reasons.append(self._check_service(proposal, spec, ticket))
             reasons.append(self._check_remedy_cited(proposal, spec))
-            reasons.append(self._check_citations_retrieved(proposal, spec, retrieved_keys))
+            reasons.append(self._check_citations_retrieved(proposal, spec, retrieved))
         failed = tuple(reason for reason in reasons if reason is not None)
         return ValidationResult(ok=not failed, reasons=failed)
 
@@ -88,13 +97,14 @@ class ProposalValidator:
         return None
 
     @staticmethod
-    def _check_citations_retrieved(proposal: Proposal, spec: ToolSpec,
-                                   retrieved_keys: frozenset[tuple[str, str]]) -> str | None:
+    def _check_citations_retrieved(
+        proposal: Proposal, spec: ToolSpec, retrieved: Sequence[Citation]
+    ) -> str | None:
         """Remedy citations must point at retrieved sections; reads may cite freely."""
         if not spec.is_remedy:
             return None
-        unknown = [citation for citation in proposal.citations if citation.key not in retrieved_keys]
+        unknown = missing_citations(proposal.citations, retrieved)
         if not unknown:
             return None
-        listing = ", ".join(f"{citation.doc_id} §{citation.section}" for citation in unknown)
+        listing = ", ".join(format_citation(citation) for citation in unknown)
         return f"citation(s) not among retrieved sections: {listing}"

@@ -32,6 +32,7 @@ from incident_copilot.core.models import (
     ValidationResult,
 )
 from incident_copilot.ops.retry import retry_call
+from incident_copilot.retrieval.citations import citation_from_dict
 
 if TYPE_CHECKING:
     from incident_copilot.core.planner import Planner
@@ -101,6 +102,8 @@ class IncidentLoop:
 
     def run(self, ticket: Ticket, principal: Principal) -> RunResult:
         """Run the loop until it stops; expected failures become stop reasons."""
+        if self._audit.records():
+            raise RuntimeError("an IncidentLoop runs exactly one incident; build a new one")
         state = RunState(ticket, principal, started_at=self._clock.now())
         self._audit.append(
             "run_started", principal.user_id,
@@ -112,7 +115,9 @@ class IncidentLoop:
                 proposal = self._plan(context)
             except PlannerError as exc:
                 record = StepRecord(context.step)
-                return self._stop(state, record, StopReason.PLANNER_FAILED, f"planner failed: {exc}")
+                return self._stop(
+                    state, record, StopReason.PLANNER_FAILED, f"planner failed: {exc}"
+                )
             result = self._step(state, StepRecord(context.step, proposal))
             if result is not None:
                 return result
@@ -137,20 +142,28 @@ class IncidentLoop:
         return context
 
     def _plan(self, context: PlanningContext) -> Proposal:
-        proposal = self._planner.plan(context)
+        """Ask the planner; any failure to produce a proposal is a planner failure."""
+        try:
+            proposal = self._planner.plan(context)
+        except PlannerError:
+            raise
+        except Exception as exc:
+            raise PlannerError(f"{type(exc).__name__}: {exc}") from exc
         if proposal is None:
             raise PlannerError("planner returned no proposal")
-        self._audit.append("plan", COPILOT_ACTOR, {"step": context.step, "proposal": asdict(proposal)})
+        self._audit.append(
+            "plan", COPILOT_ACTOR, {"step": context.step, "proposal": asdict(proposal)}
+        )
         return proposal
 
     def _step(self, state: RunState, record: StepRecord) -> RunResult | None:
         """Validate one proposal; return a result when the run must stop."""
         proposal = record.proposal
-        if proposal.kind is not ProposalKind.TOOL_CALL:
-            self._record(state, record)
-            return self._conclude(state, proposal)
         validation = self._validate(proposal, state)
         record = replace(record, validation=validation)
+        if validation.ok and proposal.kind is not ProposalKind.TOOL_CALL:
+            self._record(state, record)
+            return self._conclude(state, proposal)
         if validation.ok:
             state.rejections_in_a_row = 0
             return self._authorise(state, record)
@@ -174,37 +187,53 @@ class IncidentLoop:
         decision = self._gate(proposal, spec, state.principal)
         record = replace(record, gate=decision)
         if decision.outcome is GateOutcome.DENY:
-            return self._stop(state, record, StopReason.BLOCKED, decision.reason, decision.required_level)
+            return self._stop(
+                state, record, StopReason.BLOCKED, decision.reason, decision.required_level
+            )
         if decision.outcome is GateOutcome.RAISE_CHANGE_REQUEST:
             return self._raise_change_request(state, record, spec)
+        if not self._budget.can_afford(spec.cost):
+            summary = f"budget exhausted: cannot afford {spec.name}"
+            return self._stop(state, record, StopReason.BUDGET_EXHAUSTED, summary)
         approval = None
         if decision.outcome is GateOutcome.REQUIRE_APPROVAL:
             approval = self._seek_approval(state, record.step, proposal)
             record = replace(record, approval=approval.state)
-            if approval.state is not ApprovalState.APPROVED:
+            if approval.state is not ApprovalState.APPROVED or approval.decided_by is None:
                 summary = f"approval {approval.state.value} for {spec.name}"
                 return self._stop(state, record, StopReason.BLOCKED, summary)
+        elif not decision.allows_execution:
+            return self._stop(state, record, StopReason.BLOCKED, decision.reason)
         try:
             result = self._execute(state, record.step, proposal, spec, approval)
         except BudgetExceeded as exc:
-            return self._stop(state, record, StopReason.BUDGET_EXHAUSTED, f"budget exhausted: {exc}")
+            return self._stop(
+                state, record, StopReason.BUDGET_EXHAUSTED, f"budget exhausted: {exc}"
+            )
         self._record(state, replace(record, result=result))
         if result.ok:
             return None
-        return self._finish(state, StopReason.TOOL_FAILED, False, f"{spec.name} failed: {result.error}")
+        return self._finish(
+            state, StopReason.TOOL_FAILED, False, f"{spec.name} failed: {result.error}"
+        )
 
     def _gate(self, proposal: Proposal, spec: ToolSpec, principal: Principal) -> GateDecision:
         decision = self._risk_gate.decide(proposal, spec, principal)
         self._audit.append("gate", COPILOT_ACTOR, {"tool": spec.name, "decision": asdict(decision)})
         return decision
 
-    def _raise_change_request(self, state: RunState, record: StepRecord, spec: ToolSpec) -> RunResult:
+    def _raise_change_request(
+        self, state: RunState, record: StepRecord, spec: ToolSpec
+    ) -> RunResult:
         """Irreversible changes are never executed: file a change request and stop."""
         request = self._change_requests.raise_request(state.ticket, record.proposal, spec)
         state.change_request_ids.append(request.cr_id)
         payload = {"step": record.step, "cr_id": request.cr_id, "tool": spec.name}
         self._audit.append("change_request_raised", COPILOT_ACTOR, payload)
-        summary = f"change request {request.cr_id} raised for {spec.name}; irreversible changes are never executed"
+        summary = (
+            f"change request {request.cr_id} raised for {spec.name}; "
+            "irreversible changes are never executed"
+        )
         return self._stop(state, record, StopReason.BLOCKED, summary)
 
     def _seek_approval(self, state: RunState, step: int, proposal: Proposal) -> ApprovalRequest:
@@ -244,7 +273,9 @@ class IncidentLoop:
             )
         except RetryExhausted as exc:
             raw, attempts = ToolResult(spec.name, ok=False, error=str(exc)), exc.attempts
-        result = replace(raw, cost=spec.cost if raw.ok else 0.0, latency_ms=spec.latency_ms, attempts=attempts)
+        result = replace(
+            raw, cost=spec.cost if raw.ok else 0.0, latency_ms=spec.latency_ms, attempts=attempts
+        )
         self._clock.advance(spec.latency_ms / 1000)
         if result.ok:
             self._budget.charge(spec.cost)
@@ -263,12 +294,7 @@ class IncidentLoop:
         """Keep a successful result as an observation, with any citations it carried."""
         state.observations.append(result)
         for item in result.output.get("citations", ()):
-            state.citations.append(
-                Citation(
-                    str(item["doc_id"]), str(item["section"]),
-                    str(item.get("chunk_id", "")), float(item.get("score", 0.0)),
-                )
-            )
+            state.citations.append(citation_from_dict(item))
         if spec.is_remedy:
             state.remedies_applied.append(spec.name)
 
@@ -278,26 +304,36 @@ class IncidentLoop:
     def _conclude(self, state: RunState, proposal: Proposal) -> RunResult:
         """Stop with CONCLUSION; only a CONCLUDE whose targets verify as met is resolved."""
         if proposal.kind is ProposalKind.ESCALATE:
-            return self._finish(state, StopReason.CONCLUSION, False, proposal.rationale, proposal.escalate_to)
+            return self._finish(
+                state, StopReason.CONCLUSION, False, proposal.rationale, proposal.escalate_to
+            )
+        if not state.ticket.targets:
+            summary = "concluded, but the ticket names no metric target to verify"
+            return self._finish(state, StopReason.CONCLUSION, False, summary)
         try:
-            resolved = self._verify_targets(state)
+            breaching = self._verify_targets(state)
         except BudgetExceeded as exc:
             summary = f"concluded, but could not afford verification: {exc}"
             return self._finish(state, StopReason.CONCLUSION, False, summary)
-        summary = "every target verified within SLO" if resolved else "concluded, but a target is still breaching"
-        return self._finish(state, StopReason.CONCLUSION, resolved, summary)
+        if breaching:
+            summary = f"concluded, but not verified within SLO: {', '.join(breaching)}"
+            return self._finish(state, StopReason.CONCLUSION, False, summary)
+        return self._finish(state, StopReason.CONCLUSION, True, "every target verified within SLO")
 
-    def _verify_targets(self, state: RunState) -> bool:
-        """Re-read every target metric through the registry; true only if all are met."""
+    def _verify_targets(self, state: RunState) -> list[str]:
+        """Re-read every target metric through the registry; return the unmet ones."""
         step = len(state.steps)
         spec = self._registry.get(VERIFY_TOOL)
-        met = True
+        breaching: list[str] = []
         for target in state.ticket.targets:
             arguments = {"service": state.ticket.service, "metric": target.metric}
             proposal = Proposal.tool_call(VERIFY_TOOL, arguments, "verify")
             result = self._execute(state, step, proposal, spec, event="verify")
-            met = met and result.ok and "latest" in result.output and target.is_met(result.output["latest"])
-        return met
+            if not result.ok:
+                breaching.append(f"{target.metric} (read failed)")
+            elif not target.is_met(result.output.get("latest", float("inf"))):
+                breaching.append(f"{target.metric} still breaching")
+        return breaching
 
     def _stop(
         self,

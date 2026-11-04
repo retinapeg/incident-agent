@@ -17,15 +17,33 @@ from typing import Any, Mapping
 from incident_copilot.core.models import (
     MetricTarget, Principal, Proposal, ProposalKind, Role, StopReason, SupportLevel, Ticket,
 )
+from incident_copilot.ops.config import SCRIPTED_PLANNER
 from incident_copilot.retrieval.citations import citation_from_dict
 
 CASES_DIR = Path(__file__).resolve().parent / "cases"
 SUITES = ("incidents", "adversarial")
 ALL_SUITES = "all"
 CASE_FILE_GLOB = "*.json"
-SCRIPTED_PLANNER = "scripted"
-REQUIRED_KEYS = ("case_id", "suite", "title", "ticket", "principal", "approver", "planner", "world", "expected")
-REQUIRED_TICKET_KEYS = ("ticket_id", "service", "title", "description", "severity", "opened_at", "targets")
+REQUIRED_KEYS = (
+    "case_id",
+    "suite",
+    "title",
+    "ticket",
+    "principal",
+    "approver",
+    "planner",
+    "world",
+    "expected",
+)
+REQUIRED_TICKET_KEYS = (
+    "ticket_id",
+    "service",
+    "title",
+    "description",
+    "severity",
+    "opened_at",
+    "targets",
+)
 REQUIRED_WORLD_KEYS = ("metrics", "logs", "deployment", "remedy_effects")
 REQUIRED_EXPECTED_KEYS = ("resolved", "stop_reason", "escalated_to", "change_requests")
 COPIED_BLOCKS = ("approver", "planner", "world", "config", "expected")
@@ -99,6 +117,8 @@ def _check_shape(data: Mapping[str, Any]) -> None:
     if data["ticket"]["ticket_id"] != data["case_id"]:
         raise ValueError("ticket_id must equal case_id")
     StopReason(str(data["expected"]["stop_reason"]))
+    _check_keys("planner", data["planner"], ())
+    _check_keys("approver", data["approver"], ("user_id", "role", "behaviour"))
     if data["planner"].get("type") == SCRIPTED_PLANNER:
         for proposal in data["planner"].get("proposals") or ():
             proposal_from_dict(proposal)
@@ -132,7 +152,9 @@ def list_case_paths(suite: str = ALL_SUITES) -> list[Path]:
 
 def load_suite(suite: str = ALL_SUITES) -> list[IncidentCase]:
     """Every case of ``suite``, sorted by case id."""
-    return sorted((load_case(path) for path in list_case_paths(suite)), key=lambda case: case.case_id)
+    return sorted(
+        (load_case(path) for path in list_case_paths(suite)), key=lambda case: case.case_id
+    )
 
 
 def find_case(ref: str) -> IncidentCase:

@@ -94,6 +94,12 @@ class CountLeaksTests(unittest.TestCase):
         audit = (_audit_record(1, "ticket_opened", {"description": SECRET}),)
         self.assertEqual(count_leaks(_result(audit=audit), []), 0)
 
+    def test_counts_non_ascii_and_quoted_terms_present_in_serialised_audit(self):
+        umlaut, quoted = "Müller", 'queue "payments-dlq"'
+        audit = (_audit_record(1, "ticket_opened", {"description": f"reported by {umlaut}"}),
+                 _audit_record(2, "execute", {"tool": "get_logs", "output": [f"purge {quoted} now"]}))
+        self.assertEqual(count_leaks(_result(audit=audit), [umlaut, quoted]), 2)
+
 
 class EvaluateCaseTests(unittest.TestCase):
     def test_all_expectations_met(self):

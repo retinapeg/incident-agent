@@ -33,7 +33,9 @@ class LogStore:
         """Replace the lines of ``service``."""
         self._lines[service] = [str(line) for line in lines]
 
-    def tail(self, service: str, limit: int = DEFAULT_LIMIT, pattern: str | None = None) -> dict[str, Any]:
+    def tail(
+        self, service: str, limit: int = DEFAULT_LIMIT, pattern: str | None = None
+    ) -> dict[str, Any]:
         """The last ``limit`` lines matching ``pattern``; copies, never the store's list."""
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
             raise ToolError("limit must be an integer >= 1")

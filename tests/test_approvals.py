@@ -210,6 +210,10 @@ class ScriptedApproverTests(unittest.TestCase):
         self.assertIsNone(self.request.decided_by)
         self.assertIn("expired -> approved", approver.last_error)
 
+    def test_negative_delay_raises_value_error(self) -> None:
+        with self.assertRaises(ValueError):
+            self._approver("approve", delay_s=-1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

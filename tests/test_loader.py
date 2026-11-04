@@ -170,6 +170,10 @@ class LoadCaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, rf"{path}.*case is missing key\(s\): world"):
             load_case(path)
 
+    def test_planner_block_without_a_type_loads_as_an_empty_mapping(self):
+        case = load_case(_write(self.dir, _case_dict(planner={})))
+        self.assertEqual(case.planner, {})
+
 
 class SuiteTests(unittest.TestCase):
     @classmethod

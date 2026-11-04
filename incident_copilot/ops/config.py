@@ -21,7 +21,10 @@ DEFAULT_ALLOWED_TOOLS = frozenset({
     "restart_service", "scale_service", "rollback_deploy",
 })
 DEFAULT_RUNBOOK_DIR = Path(__file__).resolve().parent.parent / "data" / "runbooks"
-PLANNERS = ("rules", "llm")
+RULES_PLANNER = "rules"
+SCRIPTED_PLANNER = "scripted"
+LLM_PLANNER = "llm"
+PLANNERS = (RULES_PLANNER, SCRIPTED_PLANNER, LLM_PLANNER)
 FLAT_BUDGET_KEYS = {"max_tool_calls": "max_tool_calls", "max_cost": "max_cost"}
 FLAT_RETRY_KEYS = {"retry_attempts": "attempts", "retry_base_delay_s": "base_delay_s"}
 FLAT_KEYS = frozenset(FLAT_BUDGET_KEYS) | frozenset(FLAT_RETRY_KEYS)
@@ -31,7 +34,7 @@ FLAT_KEYS = frozenset(FLAT_BUDGET_KEYS) | frozenset(FLAT_RETRY_KEYS)
 class CopilotConfig:
     """Everything the factory needs to assemble one incident loop."""
 
-    planner: str = "rules"
+    planner: str = RULES_PLANNER
     max_steps: int = 12
     max_rejections: int = 3
     approval_timeout_s: float = 900.0

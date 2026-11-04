@@ -102,6 +102,12 @@ class AuditTrailTests(unittest.TestCase):
         self.trail.append("observe", "copilot", {"lines": ["login password=Hunter2! ok"]})
         self.assertNotIn("Hunter2!", json.dumps(self.trail.to_dicts()))
 
+    def test_append_redacts_an_email_actor_and_the_chain_still_verifies(self) -> None:
+        record = self.trail.append("approval_decided", "m.weber@example.com", {"state": "approved"})
+        self.assertEqual("[REDACTED:email]", record.actor)
+        self.assertIs(True, self.trail.verify())
+        self.assertNotIn("m.weber@example.com", json.dumps(self.trail.to_dicts()))
+
     def test_enum_payload_value_is_stored_as_plain_string(self) -> None:
         record = self.trail.append("approval_decided", "m.weber", {"state": ApprovalState.APPROVED})
         self.assertEqual({"state": "approved"}, record.payload)

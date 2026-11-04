@@ -76,6 +76,8 @@ class ToolRegistry:
             raise
         except ToolError as exc:
             return ToolResult(tool_name=name, ok=False, error=str(exc))
+        except Exception as exc:
+            return ToolResult(tool_name=name, ok=False, error=f"{type(exc).__name__}: {exc}")
         return ToolResult(
             tool_name=name,
             ok=True,

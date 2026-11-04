@@ -71,7 +71,7 @@ class RemediationServiceTests(unittest.TestCase):
         _, metrics, _, service = _world({})
         service.restart_service(SERVICE)
         service.scale_service(SERVICE, 8)
-        service.rollback_deploy(SERVICE)
+        service.rollback_deploy(SERVICE, target_version=PREVIOUS)
         self.assertEqual(metrics.metrics_for(SERVICE), BREACHING)
         self.assertEqual(len(service.applied), 3)
 
@@ -116,15 +116,16 @@ class RemediationServiceTests(unittest.TestCase):
         self.assertEqual(metrics.metrics_for(SERVICE), BREACHING)
         self.assertEqual(service.applied, [])
 
-    def test_rollback_without_target_version_rolls_back(self):
+    def test_rollback_without_target_version_is_rejected(self):
         _, _, deployments, service = _world({"rollback_deploy": "partial"})
-        out = service.rollback_deploy(SERVICE)
-        self.assertEqual(out["version"], PREVIOUS)
-        self.assertEqual(deployments.get(SERVICE)["version"], PREVIOUS)
+        with self.assertRaises(ToolError):
+            service.rollback_deploy(SERVICE)
+        self.assertEqual(deployments.get(SERVICE)["version"], VERSION)
+        self.assertEqual(service.applied, [])
         deployments.seed("fresh", "1.0.0", None, 1, "2026-11-03T20:55:00Z")
         with self.assertRaises(ToolError):
-            service.rollback_deploy("fresh")
-        self.assertEqual(len(service.applied), 1)
+            service.rollback_deploy("fresh", target_version="0.9.0")
+        self.assertEqual(service.applied, [])
 
     def test_applied_records_tool_service_arguments_and_time(self):
         clock, _, _, service = _world({"restart_service": "fixes"})

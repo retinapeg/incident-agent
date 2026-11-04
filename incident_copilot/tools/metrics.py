@@ -54,7 +54,9 @@ class MetricStore:
 
     def seed_metric(self, service: str, metric: str, current: float, baseline: float) -> None:
         """Create or replace a series."""
-        self._series[(service, metric)] = MetricSeries(service, metric, float(current), float(baseline))
+        self._series[(service, metric)] = MetricSeries(
+            service, metric, float(current), float(baseline)
+        )
 
     def read(self, service: str, metric: str, window_s: float = DEFAULT_WINDOW_S) -> dict[str, Any]:
         """Render ``POINTS_PER_READ`` points over ``window_s`` ending now."""

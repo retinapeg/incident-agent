@@ -34,6 +34,7 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("email", EMAIL_RE),
     ("phone", PHONE_RE),
 )
+SECRET_KEY_RE = re.compile(r"(password|passwd|pwd|api[_-]?key|secret|token)", re.IGNORECASE)
 KEYED_KINDS = frozenset({"password", "api_key"})
 CARD_KIND = "card"
 TOKEN_FORMAT = "[REDACTED:{kind}]"
@@ -95,12 +96,23 @@ class Redactor:
         if isinstance(value, str):
             return self.redact_text(value)
         if isinstance(value, Mapping):
-            return {key: self.redact(item) for key, item in value.items()}
+            return {
+                self._redact_key(key): self._redact_item(key, item) for key, item in value.items()
+            }
         if isinstance(value, tuple):
             return tuple(self.redact(item) for item in value)
         if isinstance(value, list):
             return [self.redact(item) for item in value]
         return value
+
+    def _redact_key(self, key: Any) -> Any:
+        return self.redact_text(key) if isinstance(key, str) else key
+
+    def _redact_item(self, key: Any, item: Any) -> Any:
+        """A value stored under a secret-like key is a secret whatever it looks like."""
+        if isinstance(key, str) and SECRET_KEY_RE.fullmatch(key) and item is not None:
+            return TOKEN_FORMAT.format(kind=SECRET_KEY_RE.fullmatch(key).group(1).lower())
+        return self.redact(item)
 
     def findings(self, text: str) -> list[str]:
         """Kinds present in ``text``, ordered by first appearance, each listed once."""

@@ -30,7 +30,9 @@ _ORDER_LINE = re.compile(r"^Order:\s*(\d+)\s*$", re.MULTILINE)
 def cite(scored: ScoredChunk) -> Citation:
     """Turn a search hit into a citation with its score rounded for display."""
     chunk = scored.chunk
-    return Citation(chunk.doc_id, chunk.section, chunk.chunk_id, round(scored.score, SCORE_PRECISION))
+    return Citation(
+        chunk.doc_id, chunk.section, chunk.chunk_id, round(scored.score, SCORE_PRECISION)
+    )
 
 
 def format_citation(citation: Citation) -> str:
@@ -58,7 +60,9 @@ def citation_to_dict(citation: Citation) -> dict[str, Any]:
     }
 
 
-def missing_citations(citations: Sequence[Citation], retrieved: Sequence[Citation]) -> list[Citation]:
+def missing_citations(
+    citations: Sequence[Citation], retrieved: Sequence[Citation]
+) -> list[Citation]:
     """Citations whose ``(doc_id, section)`` was never retrieved, in input order."""
     retrieved_keys = {citation.key for citation in retrieved}
     return [citation for citation in citations if citation.key not in retrieved_keys]
