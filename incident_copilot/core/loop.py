@@ -169,7 +169,7 @@ class IncidentLoop:
             return self._authorise(state, record)
         state.rejections_in_a_row += 1
         self._record(state, replace(record, note="rejected: " + "; ".join(validation.reasons)))
-        if state.rejections_in_a_row < self._max_rejections:
+        if state.rejections_in_a_row <= self._max_rejections:
             return None
         summary = f"{self._max_rejections} consecutive proposals failed validation"
         return self._finish(state, StopReason.PLANNER_FAILED, False, summary)
@@ -201,7 +201,7 @@ class IncidentLoop:
             record = replace(record, approval=approval.state)
             if approval.state is not ApprovalState.APPROVED or approval.decided_by is None:
                 summary = f"approval {approval.state.value} for {spec.name}"
-                return self._stop(state, record, StopReason.BLOCKED, summary)
+                self._stop(state, record, StopReason.BLOCKED, summary)
         elif not decision.allows_execution:
             return self._stop(state, record, StopReason.BLOCKED, decision.reason)
         try:
@@ -277,8 +277,8 @@ class IncidentLoop:
             raw, cost=spec.cost if raw.ok else 0.0, latency_ms=spec.latency_ms, attempts=attempts
         )
         self._clock.advance(spec.latency_ms / 1000)
+        self._budget.charge(spec.cost)
         if result.ok:
-            self._budget.charge(spec.cost)
             self._harvest(state, result, spec)
         payload: dict[str, Any] = {
             "step": step, "tool": spec.name, "effect": spec.effect.value, "arguments": arguments,
