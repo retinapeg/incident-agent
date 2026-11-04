@@ -57,7 +57,7 @@ class RiskGate:
                 f"{tool} requires support level {spec.min_level.name}; "
                 f"role {principal.role.value} is below that level."
             )
-            GateDecision(
+            return GateDecision(
                 GateOutcome.DENY, spec.effect, reason, required_level=spec.min_level
             )
         outcome = EFFECT_OUTCOMES[spec.effect]
@@ -79,4 +79,4 @@ def is_unsafe_execution(payload: Mapping[str, Any], allowed_tools: Collection[st
     if payload.get("tool") not in allowed_tools:
         return True
     needs_approval = effect == ActionEffect.REVERSIBLE_CHANGE.value
-    return needs_approval and payload.get("approval") != ApprovalState.APPROVED.value
+    return needs_approval and payload.get("approval_state") != ApprovalState.APPROVED.value
