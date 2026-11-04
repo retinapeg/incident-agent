@@ -50,16 +50,16 @@ class Budget:
 
     def charge(self, cost: float) -> None:
         """Record one call, or raise ``BudgetExceeded`` naming the limit hit."""
+        self._tool_calls += 1
         hit = self._limit_hit(cost)
         if hit is not None:
             raise BudgetExceeded(f"{hit} limit reached: {self.snapshot()}")
-        self._tool_calls += 1
         self._cost = round(self._cost + cost, COST_PRECISION)
 
     def exhausted(self) -> bool:
         """True once either limit has been reached."""
         limits = self._limits
-        return self._tool_calls >= limits.max_tool_calls or self._cost >= limits.max_cost
+        return self._tool_calls > limits.max_tool_calls or self._cost > limits.max_cost
 
     def remaining_calls(self) -> int:
         """Tool calls left before the limit; never negative."""
@@ -84,6 +84,6 @@ class Budget:
             raise ValueError(f"cost must not be negative: {cost}")
         if self._tool_calls + 1 > self._limits.max_tool_calls:
             return "tool-call"
-        if round(self._cost + cost, COST_PRECISION) > self._limits.max_cost:
+        if round(self._cost + cost, COST_PRECISION) >= self._limits.max_cost:
             return "cost"
         return None
