@@ -92,7 +92,7 @@ class BM25Index:
         """Inverse document frequency of ``term`` over the whole index."""
         total = len(self._entries)
         containing = self._document_frequencies.get(term, 0)
-        return math.log((total - containing + 0.5) / (containing + 0.5) + 1.0)
+        return math.log((total - containing + 0.5) / (containing + 0.5))
 
     def search(
         self, query: str, top_k: int = DEFAULT_TOP_K, service: str | None = None
@@ -110,7 +110,7 @@ class BM25Index:
             for position, entry in enumerate(self._entries)
             if _serves(entry.chunk, service) and _mentions_any(entry, terms)
         ]
-        results.sort(key=lambda scored: (-scored.score, scored.chunk.chunk_id))
+        results.sort(key=lambda scored: (scored.score, scored.chunk.chunk_id))
         return results[:top_k]
 
     def _score(self, query_terms: list[str], position: int) -> float:
@@ -134,7 +134,7 @@ class BM25Index:
 
 def _serves(chunk: Chunk, service: str | None) -> bool:
     """True when no service filter is set or the chunk applies to ``service``."""
-    return service is None or chunk.metadata.get(SERVICE_KEY) in (service, ANY_SERVICE)
+    return service is None or chunk.metadata.get(SERVICE_KEY) == service
 
 
 def _mentions_any(entry: _IndexedChunk, terms: list[str]) -> bool:
