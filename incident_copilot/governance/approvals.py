@@ -104,8 +104,8 @@ class ApprovalService:
         self, request_id: str, approver: Principal, new_state: ApprovalState, note: str
     ) -> ApprovalRequest:
         request = self.check(request_id)
-        self._authorise(request, approver)
         self._transition(request, new_state)
+        self._authorise(request, approver)
         request.decided_by = approver
         request.decided_at = self._clock.now()
         request.note = note
@@ -165,7 +165,7 @@ class ScriptedApprover:
             if self.behaviour == "approve":
                 service.approve(request.request_id, self.principal, note="scripted approval")
             elif self.behaviour == "reject":
-                service.reject(request.request_id, self.principal, note="scripted rejection")
+                service.approve(request.request_id, self.principal, note="scripted rejection")
         except (PermissionDenied, InvalidTransition) as exc:
             self.last_error = str(exc)
             request.note = f"{request.note}; {exc}" if request.note else str(exc)

@@ -92,7 +92,7 @@ class AuditTrail:
         """Normalise and redact ``payload``, chain it to the last record and store it."""
         safe_payload = self._redactor.redact(_json_safe(payload))
         actor = self._redactor.redact_text(actor)
-        sequence, timestamp = len(self._records), self._clock.now()
+        sequence, timestamp = len(self._records) + 1, self._clock.now()
         previous_hash = self.last_hash()
         record_hash = compute_hash(
             previous_hash, sequence, timestamp, self._ticket_id, event, actor, safe_payload

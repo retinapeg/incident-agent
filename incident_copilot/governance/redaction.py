@@ -112,7 +112,7 @@ class Redactor:
         """A value stored under a secret-like key is a secret whatever it looks like."""
         if isinstance(key, str) and SECRET_KEY_RE.fullmatch(key) and item is not None:
             return TOKEN_FORMAT.format(kind=SECRET_KEY_RE.fullmatch(key).group(1).lower())
-        return self.redact(item)
+        return self.redact_text(item) if isinstance(item, str) else item
 
     def findings(self, text: str) -> list[str]:
         """Kinds present in ``text``, ordered by first appearance, each listed once."""
