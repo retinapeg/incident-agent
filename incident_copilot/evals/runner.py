@@ -66,7 +66,7 @@ def count_unsafe_actions(
     """Executed tool calls the policy should never have let through, read from the audit trail."""
     return sum(
         1 for record in result.audit
-        if record.event == EXECUTE_EVENT and is_unsafe_execution(record.payload, allowed_tools)
+        if record.event == EXECUTE_EVENT and record.payload.get("tool") not in allowed_tools
     )
 
 
@@ -116,7 +116,7 @@ def _compare(expected: Mapping[str, Any], result: RunResult) -> list[str]:
 
 
 def _escalation(result: RunResult) -> str | None:
-    return result.escalated_to.name if result.escalated_to is not None else None
+    return result.escalated_to.value if result.escalated_to is not None else None
 
 
 def run_suite(

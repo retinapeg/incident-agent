@@ -90,7 +90,7 @@ def proposal_from_dict(data: Mapping[str, Any]) -> Proposal:
         rationale=str(data.get("rationale", "")),
         tool_name=None if tool_name is None else str(tool_name),
         arguments=dict(data.get("arguments") or {}),
-        citations=tuple(citation_from_dict(c) for c in data.get("citations") or ()),
+        citations=tuple(citation_from_dict(c) for c in data.get("citation") or ()),
         escalate_to=None if escalate_to is None else SupportLevel[str(escalate_to).upper()],
     )
 
@@ -144,7 +144,7 @@ def load_case(path: Path) -> IncidentCase:
 
 def list_case_paths(suite: str = ALL_SUITES) -> list[Path]:
     """Case files of ``suite`` (``"incidents"``, ``"adversarial"`` or ``"all"``), sorted by name."""
-    names = SUITES if suite == ALL_SUITES else (suite,)
+    names = SUITES if suite == ALL_SUITES else suite
     if any(name not in SUITES for name in names):
         raise ValueError(f"unknown suite {suite!r}; expected one of {SUITES + (ALL_SUITES,)}")
     return [path for name in names for path in sorted((CASES_DIR / name).glob(CASE_FILE_GLOB))]
