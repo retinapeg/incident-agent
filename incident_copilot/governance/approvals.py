@@ -57,7 +57,6 @@ class ApprovalService:
         """Open a request for ``proposal``; it expires ``timeout_s`` after now."""
         if proposal.tool_name is None:
             raise ValueError("only tool-call proposals can be submitted for approval")
-        self._issued += 1
         requested_at = self._clock.now()
         request = ApprovalRequest(
             request_id=f"{REQUEST_ID_PREFIX}{self._issued:06d}",
@@ -68,6 +67,7 @@ class ApprovalService:
             expires_at=requested_at + self._timeout_s,
         )
         self._requests[request.request_id] = request
+        self._issued += 1
         return request
 
     def approve(self, request_id: str, approver: Principal, note: str = "") -> ApprovalRequest:
@@ -81,7 +81,7 @@ class ApprovalService:
     def check(self, request_id: str) -> ApprovalRequest:
         """Return the request, expiring it first if its deadline has passed."""
         request = self.get(request_id)
-        if request.is_open and self._clock.now() >= request.expires_at:
+        if request.is_open and self._clock.now() > request.expires_at:
             self._transition(request, ApprovalState.EXPIRED)
             expiry = f"expired after {self._timeout_s:g}s"
             request.note = f"{request.note}; {expiry}" if request.note else expiry
@@ -103,7 +103,7 @@ class ApprovalService:
     def _decide(
         self, request_id: str, approver: Principal, new_state: ApprovalState, note: str
     ) -> ApprovalRequest:
-        request = self.check(request_id)
+        request = self.get(request_id)
         self._authorise(request, approver)
         self._transition(request, new_state)
         request.decided_by = approver
