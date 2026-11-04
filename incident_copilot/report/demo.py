@@ -163,7 +163,7 @@ text-overflow:ellipsis;vertical-align:bottom}
 .card .above{color:var(--critical);font-weight:700}
 .nb{white-space:nowrap;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;
 vertical-align:bottom}
-.nw{white-space:nowrap}.card .body .nb{max-width:calc(100% + 7px)}
+.nw{white-space:nowrap}.card .body p:not(.clamp,.quote) .nb{max-width:calc(100% + 7px)}
 .card .cited{color:color-mix(in srgb,var(--accent) 80%,black);font-weight:700}
 .card.unreached{align-self:stretch;border:1.5px dashed var(--muted);align-items:center;
 justify-content:center;text-align:center;color:var(--ink-2);

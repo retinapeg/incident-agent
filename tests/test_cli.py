@@ -265,6 +265,13 @@ class CliDemoWiringTests(unittest.TestCase):
         )
         self.assertIn("(default: INC-2026-1001 ADV-2026-2006)", " ".join(completed.stdout.split()))
 
+    def test_top_level_help_describes_demo(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as exited:
+            _parse_args(["--help"])
+        self.assertEqual(exited.exception.code, 0)
+        self.assertIn("replay every suite and write the one-screen demo page", " ".join(out.getvalue().split()))
+
     def test_output_is_identical_across_processes_and_hash_seeds(self):
         with tempfile.TemporaryDirectory() as tmp:
             first = self._subprocess_demo(Path(tmp) / "one.html", "1")

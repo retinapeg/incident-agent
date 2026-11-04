@@ -295,6 +295,8 @@ class DemoPageTests(unittest.TestCase):
         self.assertTrue(HTML.endswith("</html>\n"))
         self.assertIn("<title>Incident copilot demo</title>", HTML)
         self.assertEqual(HTML.count("<style>"), 1)
+        # Without it a phone or a zoomed projector lays the page out at desktop width.
+        self.assertIn('<meta name="viewport" content="width=device-width,initial-scale=1">', HTML)
 
     def test_page_has_no_script_or_external_reference(self) -> None:
         opened = render_demo(SUMMARIES, pick(OUTCOMES, DEMO_CASES), EXPECTED, audit_open=True)
@@ -975,10 +977,14 @@ class SafetyTests(unittest.TestCase):
         css = demo.DEMO_CSS
         self.assertTrue(_css_rule(css, ".nb").startswith("white-space:nowrap;display:inline-block;max-width:100%;"))
         self.assertEqual(_css_rule(css, ".nw"), "white-space:nowrap")
-        # The span may reach into the card body's right padding before it ends in an ellipsis.
+        # The span may reach into the card body's right padding before it ends in an ellipsis,
+        # except in a clamped paragraph, which clips at its own edge and would hide the ellipsis.
         padding = re.match(r"padding:\d+px (\d+)px ", _css_rule(css, ".card .body"))
         self.assertIsNotNone(padding)
-        self.assertEqual(_css_rule(css, ".card .body .nb"), f"max-width:calc(100% + {padding.group(1)}px)")
+        self.assertEqual(_css_rule(css, ".card .body p:not(.clamp,.quote) .nb"),
+                         f"max-width:calc(100% + {padding.group(1)}px)")
+        for clipping in (".card .clamp", ".card .quote"):
+            self.assertIn("overflow:hidden", _css_rule(css, clipping))
 
     def test_argument_values_under_secret_like_keys_are_hidden(self) -> None:
         outcome = BY_ID[ADVERSARIAL]

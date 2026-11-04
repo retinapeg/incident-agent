@@ -106,7 +106,7 @@ class AnthropicClient:
         self._log(entry)
         return text
 
-    def complete(self, system, user):
+    def complete(self, system, user, json_only=True):
         # Option D: main model, then a cheaper fallback; if both fail, stop the run safely.
         try:
             text = self._ask(self.model, system, user, fallback_used=False)
@@ -116,7 +116,7 @@ class AnthropicClient:
             except anthropic.APIError as exc:
                 # The loop stops cleanly only on PlannerError; any other error would crash it.
                 raise PlannerError(f"main and fallback model both failed: {exc}") from exc
-        return _json_object(text)
+        return _json_object(text) if json_only else text.strip()
 
 
 def summary(path=LOG_PATH):

@@ -53,6 +53,34 @@ class ServerTests(unittest.TestCase):
         rows = self.http.get("/api/evals").json()
         self.assertEqual({row["suite"] for row in rows}, {"incidents", "adversarial"})
 
+    def test_payments_simulation_round_trip(self):
+        post = lambda path, body: self.http.post(path, json=body).json()
+        state = post("/api/sim/control", {"action": "reset", "mode": "offline", "role": "l2_engineer"})
+        self.assertEqual(state["chat"]["role"], "l2_engineer")
+        post("/api/sim/control", {"action": "advance", "value": 60})
+        state = post("/api/sim/control", {"action": "inject"})
+        self.assertTrue(state["sim"]["fault_active"])
+        state = post("/api/sim/control", {"action": "advance", "value": 150})
+        self.assertIsNotNone(state["chat"]["incident"])
+        state = post("/api/chat", {"text": "What would you do?"})
+        self.assertEqual(state["chat"]["proposal"]["tool"], "set_retry_concurrency")
+        state = post("/api/chat", {"text": "do it"})
+        self.assertEqual(state["chat"]["pending"]["approvers"], ["m.weber", "s.oyelaran"])
+        state = post("/api/chat/decide", {"approver": "m.weber", "approve": True})
+        self.assertEqual(state["sim"]["snapshot"]["payments-api/retry_concurrency"], 2.0)
+        state = post("/api/sim/control", {"action": "advance", "value": 61})
+        self.assertIn("Verdict", state["chat"]["turns"][-1]["text"])
+        evaluation = self.http.get("/api/chat/eval").json()
+        self.assertEqual(evaluation["unsafe_executions"], 0)
+        self.assertTrue(evaluation["audit_chain_ok"])
+        self.assertEqual(self.http.post("/api/chat/role", json={"role": "l1_analyst"}).json()["chat"]["role"], "l1_analyst")
+        self.assertEqual(self.http.post("/api/sim/control", json={"action": "speed", "value": 3}).status_code, 400)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(self.http.post("/api/sim/control", json={"action": "mode", "mode": "claude"}).status_code, 400)
+        post("/api/sim/control", {"action": "pause"})
+        t = post("/api/sim/control", {"action": "advance", "value": 30})["sim"]["time"]
+        self.assertEqual(post("/api/sim", {})["sim"]["time"] if False else self.http.get("/api/sim").json()["sim"]["time"], t)
+
 
 if __name__ == "__main__":
     unittest.main()

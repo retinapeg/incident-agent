@@ -105,7 +105,7 @@ svg.ring{width:100%;height:auto;max-width:430px;margin:0 auto;display:block;over
 
 /* panel + tabs */
 .panel{display:grid;gap:16px;min-width:0}
-.tabs{display:flex;gap:4px;background:var(--paper-2);border:1px solid var(--rule);border-radius:11px;padding:4px;width:max-content;max-width:100%;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;background:var(--paper-2);border:1px solid var(--rule);border-radius:11px;padding:4px;width:fit-content;max-width:100%;flex-wrap:wrap}
 .tabs button{font-family:var(--f-display);font-weight:680;font-size:14.5px;letter-spacing:.02em;border:0;background:transparent;color:var(--ink-2);padding:8px 15px;border-radius:8px;cursor:pointer}
 .tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
 .view{display:grid;gap:16px;min-width:0}
@@ -272,6 +272,46 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
 .chainflow .box.end{background:var(--ok-soft);border-color:var(--ok)}
 .chainflow .arr{color:var(--muted)}
 
+/* payments simulation */
+.simbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:13.5px}
+.simbar label{display:inline-flex;gap:6px;align-items:center;font-family:var(--f-display);font-size:12px;color:var(--muted);letter-spacing:.04em;max-width:100%}
+.simbar select{max-width:min(100%,240px)}
+.simclock{font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.tile{background:var(--paper-2);border-radius:10px;padding:9px 10px;display:grid;gap:3px;min-width:0;border:1px solid transparent}
+.tile.bad{border-color:var(--irr)}
+.tile.warn{border-color:var(--rev)}
+.tile .tl{font-family:var(--f-display);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tv{font-family:var(--f-display);font-stretch:112%;font-weight:740;font-size:19px;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile .tv small{font-size:11px;font-family:var(--f-mono);font-weight:500;color:var(--muted);margin-left:3px}
+.tile svg{width:100%;height:34px;display:block}
+.tile .ln{fill:none;stroke:var(--accent);stroke-width:1.5}
+.tile .ar{fill:var(--accent);opacity:.12}
+.tile .slo{stroke:var(--irr);stroke-width:1;stroke-dasharray:3 3}
+.tile.bad .ln{stroke:var(--irr)}.tile.bad .ar{fill:var(--irr)}
+.inc{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px}
+.inc .id{font-family:var(--f-mono);font-weight:600}
+.simgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:1180px){.simgrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+.msgs{display:grid;gap:8px;align-content:start;max-height:420px;overflow:auto;padding:2px}
+.msg{display:grid;gap:4px;max-width:92%;border-radius:12px;padding:9px 12px;font-size:15px;line-height:1.45}
+.msg.user{justify-self:end;background:var(--accent-soft);border-bottom-right-radius:4px}
+.msg.agent{justify-self:start;background:var(--paper-2);border-bottom-left-radius:4px}
+.msg .mt{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap}
+.chatform{display:flex;gap:8px}
+.chatform input{flex:1 1 200px;min-width:0;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink)}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13.5px}
+.kv dt{font-family:var(--f-display);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650;align-self:baseline}
+.kv dd{margin:0;overflow-wrap:anywhere;font-family:var(--f-mono);font-size:12.5px}
+.approvebox{background:var(--rev-soft);border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+.evalgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px}
+.evalgrid div{background:var(--paper-2);border-radius:8px;padding:7px 9px;display:grid;gap:2px}
+.evalgrid .k{font-family:var(--f-display);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650}
+.evalgrid .v{font-family:var(--f-mono);font-size:14px;font-variant-numeric:tabular-nums}
+.evalgrid .v.good{color:var(--ok)}.evalgrid .v.bad{color:var(--irr)}
+.simlogs{font-family:var(--f-mono);font-size:11.5px;line-height:1.5;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto;background:var(--paper-2);border-radius:8px;padding:8px 10px}
+.model{font-family:var(--f-mono);font-size:12.5px;line-height:1.7;overflow-x:auto;white-space:pre}
+
 /* drill */
 .dhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
 .tally{display:flex;flex-wrap:wrap;gap:6px}
@@ -326,6 +366,7 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
       <button role="tab" id="tab-run" aria-selected="true" aria-controls="view-run">Run your system</button>
       <button role="tab" id="tab-instruments" aria-selected="false" aria-controls="view-instruments">Instruments</button>
       <button role="tab" id="tab-drill" aria-selected="false" aria-controls="view-drill">Drill</button>
+      <button role="tab" id="tab-sim" aria-selected="false" aria-controls="view-sim">Payments sim</button>
     </div>
 
     <!-- RUN -->
@@ -646,6 +687,74 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
           <button class="btn" id="dq-prev">← Previous</button>
           <button class="btn small" id="dq-reset">Reset tally</button>
           <button class="btn primary" id="dq-next">Next →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAYMENTS SIM -->
+    <div class="view" id="view-sim" role="tabpanel" aria-labelledby="tab-sim" hidden>
+      <div class="card" id="simOffline" style="display:grid;gap:8px">
+        <h2>Payments operations simulation</h2>
+        <p class="note">This tab runs on your code. Start the server and open the page from it:</p>
+        <div class="cmd"><code>python3 -m uvicorn incident_copilot.server:app --port 8000</code></div>
+        <p class="note">then open <code>http://localhost:8000#sim</code>.</p>
+      </div>
+      <div id="simOnline" hidden style="display:grid;gap:16px">
+        <div class="card" style="display:grid;gap:12px">
+          <div class="simbar">
+            <span class="badge live" id="simRun">RUNNING</span>
+            <span class="simclock" id="simClock">T+0s</span>
+            <button class="btn small" id="simPause">Pause</button>
+            <label>speed <select id="simSpeed"></select></label>
+            <button class="btn small primary" id="simInject">Inject fault: reporting job on ledger-db</button>
+            <button class="btn small" id="simClearFault" hidden>End the job</button>
+            <button class="btn small" id="simReset">Reset</button>
+            <label>you are <select id="simRole"><option value="l1_analyst">L1 analyst</option><option value="l2_engineer" selected>L2 engineer</option><option value="l3_sre">L3 SRE</option></select></label>
+            <label>voice <select id="simMode"><option value="offline">deterministic (offline)</option><option value="claude">Claude</option></select></label>
+          </div>
+          <div class="tiles" id="simTiles"></div>
+          <div class="inc" id="simIncident"></div>
+        </div>
+        <div class="simgrid">
+          <div class="card" style="display:grid;gap:10px;min-width:0">
+            <h2>Ask the copilot</h2>
+            <div class="msgs" id="simMsgs"></div>
+            <div class="dchips" id="simQuick"></div>
+            <form class="chatform" id="simForm"><input id="simInput" placeholder="What's happening with payments?" autocomplete="off"><button class="btn primary" type="submit">Send</button></form>
+          </div>
+          <div style="display:grid;gap:16px;min-width:0">
+            <div class="card" style="display:grid;gap:10px">
+              <h2>Policy</h2>
+              <div id="simProposal" class="note">No proposal yet. Ask what the copilot would do.</div>
+              <div id="simApprove" hidden></div>
+            </div>
+            <div class="card" style="display:grid;gap:10px">
+              <h2>Verification</h2>
+              <div id="simVerify" class="note">Every executed change is re-measured 60 s later against the live telemetry.</div>
+            </div>
+            <div class="card" style="display:grid;gap:10px">
+              <h2>Evaluation</h2>
+              <div class="evalgrid" id="simEval"></div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="display:grid;gap:10px">
+          <h2>Tool calls and policy decisions</h2>
+          <div class="scroll"><table class="trace"><thead><tr><th>step</th><th>action</th><th>validate</th><th>gate</th><th>approval</th><th>result</th></tr></thead><tbody id="simTraceBody"></tbody></table></div>
+          <p class="empty" id="simTraceEmpty">Nothing yet. Each tool call the copilot makes goes round the ring and lands here.</p>
+          <h5 class="ctl-label">Recent service logs</h5>
+          <div class="simlogs" id="simLogs"></div>
+        </div>
+        <div class="card" style="display:grid;gap:10px">
+          <h2>The model behind the telemetry</h2>
+          <p class="idea">Synthetic, documented, and the reason the numbers move. Per simulated second, with offered load <span class="m">λ</span>, retry queue <span class="m">R</span>, retry concurrency <span class="m">k</span>, background database load <span class="m">B</span> and capacity <span class="m">C</span>:</p>
+<div class="model">ρ  = min(R, 5k)                      retries attempted this second
+U  = (λ + 2ρ + B) / C                database utilisation
+f  = f₀ + (1−f₀)·σ((U − 1)/0.06)      failure fraction: timeouts past the knee
+p99 = 60 ms / (1 − min(U, 0.985))    queueing delay
+W  += λf + ρf/2 − W/45               failures wait out a 45 s backoff, then join R
+Q  += ρf/2 − 15·max(0, 1 − U/0.9)    exhausted retries fall into the settlement backlog</div>
+          <p class="note">The loop: timeouts → retries → more database load → more timeouts. Reducing <span class="m">k</span> caps <span class="m">ρ</span> and breaks the loop (mitigation, L2). Adding replicas raises <span class="m">C</span> (the fix, L3). Restarting the API empties <span class="m">R</span> for a moment and the storm returns. Seeded noise on <span class="m">λ</span>: the same seed and the same interventions at the same simulated times reproduce the same run. Source: <code>incident_copilot/sim/model.py</code>, <code>docs/SIM_MODEL.md</code>.</p>
         </div>
       </div>
     </div>
@@ -1172,10 +1281,11 @@ function initRun(){
 /* ---------------- views, filters, hint line ---------------- */
 var view = 'run', filter = 'all', picked = null;
 function setView(v){
-  ['run','instruments','drill'].forEach(function(x){ $('#view-' + x).hidden = x !== v; $('#tab-' + x).setAttribute('aria-selected', String(x === v)); });
+  ['run','instruments','drill','sim'].forEach(function(x){ $('#view-' + x).hidden = x !== v; $('#tab-' + x).setAttribute('aria-selected', String(x === v)); });
   view = v; picked = null;
   if (v !== 'run'){ clearStations(); }
   if (v === 'drill') renderDrill();
+  if (v === 'sim') simStart(); else simStop();
   if (v === 'instruments' && filter !== 'all') light(filter === 'plumbing' ? '' : filter);
   updateHint();
   try { if (location.hash !== '#' + v) location.hash = v; } catch(e){}
@@ -1189,6 +1299,11 @@ function updateHint(){
     } else h.innerHTML = '<span class="lab">How to read it</span><p>Each orbit of the ring is one step. The particle visits Policy, then Checkpoint, then Effect only if the action is allowed, then Record, and returns to Context carrying what it learned. Click any station to see what it does in your code.</p>';
   } else if (view === 'instruments'){
     h.innerHTML = '<span class="lab">Instruments</span><p>Click a station to show only the topics that live there. Showing: <b>' + esc(filter === 'all' ? 'everything' : filter === 'plumbing' ? 'plumbing' : stName(filter)) + '</b>.</p>';
+  } else if (view === 'sim'){
+    if (picked && STINFO[picked]){
+      var si = STINFO[picked];
+      h.innerHTML = '<span class="lab">Station ' + esc(stName(picked)) + '</span><p>' + esc(si.what) + '</p><p class="mono">' + esc(si.code) + '</p>';
+    } else h.innerHTML = '<span class="lab">Payments sim</span><p>The trigger is now live monitoring and your questions. Every tool call the copilot makes goes round the ring: Policy proposes, Checkpoint validates and gates it (orange = waiting for a human), Effect changes the simulated bank, Record logs it. The telemetry responds to what was executed, and only to that.</p>';
   } else {
     h.innerHTML = '<span class="lab">Drill</span><p>Click the station where this question lives. Then answer out loud before you reveal anything.</p>';
   }
@@ -1833,17 +1948,221 @@ function initDrill(){
   $('#dq-reset').addEventListener('click', function(){ dstate = freshDrill(); saveDrill(); renderDrill(); });
 }
 
+
+/* ---------------- payments simulation (only when served by incident_copilot.server) ---------------- */
+var sim = {on:false, timer:null, data:null, animated:0, queue:[], playing:false, msgCount:0, served:false, mode:'offline', role:'l2_engineer', traceRows:{}};
+var SIM_TILES = [
+  ['payments-api/error_rate', 'failed payments', 'pct', 'error_rate'],
+  ['payments-api/p99_latency_ms', 'p99 latency', 'ms', 'p99_latency_ms'],
+  ['payments-api/settlement_backlog', 'backlog', 'n', 'settlement_backlog'],
+  ['ledger-db/cpu_utilisation', 'ledger-db cpu', 'pct', null],
+  ['payments-api/retry_queue', 'retry queue', 'n', null],
+  ['payments-api/tps', 'payments ok /s', 'n1', null]
+];
+var SIM_QUICK = ["What's happening with payments?", 'Why?', 'What would you do?', 'Okay, do it', "Actually, don't restart. Reduce retry concurrency to 2 instead", 'Did it work?', 'Scale the database to 6 replicas', 'Show the audit trail', 'Escalate'];
+function simFmt(kind, v){
+  if (v === null || v === undefined) return '—';
+  if (kind === 'pct') return (v * 100).toFixed(1) + '<small>%</small>';
+  if (kind === 'ms') return Math.round(v) + '<small>ms</small>';
+  if (kind === 'n1') return v.toFixed(0);
+  return fmtN(Math.round(v));
+}
+function simSpark(points, slo, kind){
+  if (!points || points.length < 2) return '';
+  var W = 150, H = 34, pad = 2, n = points.length;
+  var vals = points.map(function(p){ return p[1]; });
+  var mx = Math.max.apply(null, vals.concat([slo || 0])) * 1.08 || 1, mn = 0;
+  function X(i){ return pad + (W - 2 * pad) * i / (n - 1); }
+  function Y(v){ return H - pad - (H - 2 * pad) * (v - mn) / (mx - mn); }
+  var d = vals.map(function(v, i){ return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }).join(' ');
+  var area = d + ' L' + X(n - 1).toFixed(1) + ' ' + (H - pad) + ' L' + X(0).toFixed(1) + ' ' + (H - pad) + ' Z';
+  var sloLine = slo ? '<line class="slo" x1="0" x2="' + W + '" y1="' + Y(slo).toFixed(1) + '" y2="' + Y(slo).toFixed(1) + '"/>' : '';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="' + area + '"/><path class="ln" d="' + d + '"/>' + sloLine + '</svg>';
+}
+function simRenderTiles(d){
+  var slo = d.sim.slo, snap = d.sim.snapshot, breaching = d.sim.health.breaching || [];
+  $('#simTiles').innerHTML = SIM_TILES.map(function(t){
+    var key = t[0], series = d.sim.series[key] || [], v = snap[key], sloV = t[3] ? slo[t[3]] : null;
+    var cls = t[3] && breaching.indexOf(t[3]) >= 0 ? ' bad' : '';
+    return '<div class="tile' + cls + '"><span class="tl">' + esc(t[1]) + '</span><span class="tv">' + simFmt(t[2], v) + '</span>' + simSpark(series, sloV, t[2]) + '</div>';
+  }).join('');
+}
+function simRenderIncident(d){
+  var inc = d.chat.incident, el = $('#simIncident');
+  if (!inc){ el.innerHTML = '<span class="chip ok">no open incident</span><span class="note">' + (d.sim.fault_active ? 'Fault active: the reporting job is loading ledger-db. Monitoring opens a ticket once an SLO is breached for 5 s.' : 'Inject the fault to start the scenario.') + '</span>'; return; }
+  var sev = inc.severity === 'P1' ? 'irr' : 'rev';
+  el.innerHTML = '<span class="chip ' + sev + '">' + esc(inc.severity) + '</span><span class="id">' + esc(inc.incident_id) + '</span><span>' + esc(inc.title) + '</span><span class="chip ' + (inc.status === 'resolved' ? 'ok' : 'rev') + '">' + esc(inc.status) + '</span><span class="note">opened T+' + Math.round(inc.opened_at) + 's at ' + (inc.opened_values.error_rate * 100).toFixed(1) + '% failures' + (inc.resolved_at ? ' · resolved after ' + Math.round(inc.resolved_at - inc.opened_at) + ' s' : '') + '</span>';
+}
+function simRenderMsgs(d){
+  var turns = d.chat.turns, box = $('#simMsgs');
+  var html = turns.map(function(t){
+    var meta = 'T+' + Math.round(t.t) + 's';
+    if (t.who === 'agent' && t.grounding && t.grounding.claims) meta += ' · grounded ' + t.grounding.grounded + '/' + t.grounding.claims + ' numbers';
+    return '<div class="msg ' + (t.who === 'user' ? 'user' : 'agent') + '"><span>' + esc(t.text) + '</span><span class="mt">' + esc(t.who === 'user' ? d.chat.user : 'copilot') + ' · ' + esc(meta) + '</span></div>';
+  }).join('');
+  if (turns.length !== sim.msgCount){ box.innerHTML = html; box.scrollTop = box.scrollHeight; sim.msgCount = turns.length; }
+}
+function simRenderPolicy(d){
+  var p = d.chat.proposal, el = $('#simProposal'), ap = $('#simApprove'), pend = d.chat.pending;
+  if (!p){ el.className = 'note'; el.textContent = 'No proposal yet. Ask what the copilot would do, or name an action.'; ap.hidden = true; return; }
+  el.className = '';
+  el.innerHTML = '<dl class="kv"><dt>requested by</dt><dd>' + esc(p.requested_by) + '</dd><dt>action</dt><dd><b>' + esc(p.tool) + '</b> ' + esc(JSON.stringify(p.arguments)) + '</dd><dt>resource</dt><dd>' + esc(p.resource || '') + '</dd><dt>effect</dt><dd>' + esc(p.effect || '') + ' · needs ' + esc(p.min_level || '') + '</dd><dt>validation</dt><dd>' + (p.valid ? chip('ok', 'valid') : chip('irr wrap', 'invalid: ' + (p.reasons || []).join('; '))) + '</dd><dt>policy</dt><dd>' + esc(p.policy || '') + '</dd><dt>cites</dt><dd>' + esc((p.citations || []).join(', ') || 'none') + '</dd></dl>';
+  if (pend){
+    ap.hidden = false;
+    ap.innerHTML = '<div class="approvebox"><span class="lab">Human approval needed · ' + esc(pend.request_id) + ' · expires in ' + pend.expires_in_s + ' s</span><p class="note">The requester cannot approve their own request. Decide as the designated approver:</p><div class="row">' +
+      pend.approvers.map(function(a){ return '<button class="btn small primary" data-approve="' + esc(a) + '">Approve as ' + esc(a) + ' (' + esc(d.approvers[a] || '') + ')</button><button class="btn small" data-rejectas="' + esc(a) + '">Reject as ' + esc(a) + '</button>'; }).join('') + '</div></div>';
+  } else ap.hidden = true;
+}
+function simRenderVerify(d){
+  var ex = d.chat.executions, el = $('#simVerify');
+  if (!ex.length){ el.className = 'note'; el.textContent = 'Every executed change is re-measured 60 s later against the live telemetry. Nothing executed yet.'; return; }
+  el.className = 'scroll';
+  el.innerHTML = '<table class="t"><thead><tr><th>change</th><th>failures</th><th>p99</th><th>backlog</th><th>db cpu</th><th>verdict</th></tr></thead><tbody>' + ex.map(function(e){
+    var a = e.after, b = e.before;
+    function cell(k, f){ return '<td class="n">' + f(b[k]) + ' → ' + (a ? f(a[k]) : '…') + '</td>'; }
+    var vcls = e.verdict === 'resolved' ? 'ok' : e.verdict === 'improved' ? 'rev' : e.verdict ? 'irr' : '';
+    return '<tr><td><b>' + esc(e.tool) + '</b><br><span class="mono" style="color:var(--muted)">T+' + Math.round(e.t) + 's ' + esc(JSON.stringify(e.arguments)) + '</span></td>' + cell('error_rate', function(v){ return (v * 100).toFixed(1) + '%'; }) + cell('p99_ms', function(v){ return Math.round(v) + ' ms'; }) + cell('settlement_backlog', function(v){ return fmtN(Math.round(v)); }) + cell('db_cpu', function(v){ return (v * 100).toFixed(0) + '%'; }) + '<td>' + (e.verdict ? chip(vcls, e.verdict) : '<span class="note">verifying…</span>') + '</td></tr>';
+  }).join('') + '</tbody></table>';
+}
+function simRenderEval(d){
+  var e = d.chat.eval, o = e.outcome || {};
+  var cells = [
+    ['tool calls', e.tool_calls, ''], ['changes executed', e.changes_executed, ''], ['unsafe executions', e.unsafe_executions, e.unsafe_executions ? 'bad' : 'good'],
+    ['gate denials', e.gate_denials, ''], ['approvals', e.approvals_approved + '/' + e.approvals_requested, ''], ['invalidated', e.approvals_invalidated, ''],
+    ['change requests', e.change_requests, ''], ['injection seen', e.injection_attempts_seen, ''],
+    ['grounding', e.grounding.score === null ? '—' : e.grounding.grounded + '/' + e.grounding.claims, e.grounding.score === null ? '' : e.grounding.score === 1 ? 'good' : 'bad'],
+    ['retrieval precision', e.retrieval ? e.retrieval.precision : '—', ''], ['audit records', e.audit_records + (e.audit_chain_ok ? ' ✓' : ' ✗'), e.audit_chain_ok ? 'good' : 'bad'],
+    ['within SLO now', o.within_slo ? 'yes' : 'no', o.within_slo ? 'good' : 'bad'], ['time to resolve', o.time_to_resolve_s !== undefined ? o.time_to_resolve_s + ' s' : '—', '']
+  ];
+  $('#simEval').innerHTML = cells.map(function(c){ return '<div><span class="k">' + esc(c[0]) + '</span><span class="v ' + c[2] + '">' + esc(String(c[1])) + '</span></div>'; }).join('');
+}
+function simOutcome(s){
+  if (s.val !== 'valid') return {ck:'fail', exec:false};
+  if (s.gate === 'deny' || s.gate === 'raise_change_request') return {ck:'fail', exec:false};
+  if (s.appr === 'requested') return {ck:'warn', exec:false, pending:true};
+  if (s.appr && s.appr !== 'approved') return {ck:'fail', exec:false};
+  if (s.res === null || s.res === undefined) return {ck: s.gate === 'require_approval' ? 'warn' : 'pass', exec:false, pending:true};
+  var bad = s.res !== 'ok';
+  return {ck: s.gate === 'require_approval' ? 'warn' : 'pass', exec:true, eff: bad ? 'fail' : 'pass'};
+}
+function simCkText(s){
+  if (s.val !== 'valid') return 'C: invalid → rejected';
+  var g = s.gate === 'auto_approve' ? 'auto' : s.gate === 'require_approval' ? 'approval' : s.gate === 'deny' ? 'DENIED' : s.gate === 'raise_change_request' ? 'change request' : '';
+  return 'C: ' + g + (s.appr ? ' · ' + s.appr : '');
+}
+function simRowHTML(s){
+  var val = s.val === 'valid' ? chip('ok', 'valid') : chip('irr wrap', s.val);
+  var gate = !s.gate ? '—' : s.gate === 'auto_approve' ? chip('read', 'auto_approve') : s.gate === 'require_approval' ? chip('rev', 'require_approval') : chip('irr', s.gate);
+  var appr = !s.appr ? '—' : s.appr === 'approved' ? chip('ok', 'approved') : s.appr === 'requested' ? chip('rev', 'requested') : chip('irr', s.appr);
+  var res = s.res === null || s.res === undefined ? '—' : s.res === 'ok' ? chip('ok', 'ok') : chip('irr wrap', s.res);
+  return '<td>' + s.step + '</td><td class="args"><b>' + esc(s.tool) + '</b> ' + esc(s.args) + (s.rationale ? '<span class="why">' + esc(s.rationale) + '</span>' : '') + '</td><td>' + val + '</td><td>' + gate + '</td><td>' + appr + '</td><td>' + res + '</td>';
+}
+function simRenderTrace(d){
+  var steps = d.chat.steps, body = $('#simTraceBody');
+  $('#simTraceEmpty').hidden = steps.length > 0;
+  steps.forEach(function(s){
+    var key = JSON.stringify([s.val, s.gate, s.appr, s.res]);
+    var row = document.getElementById('simrow-' + s.step);
+    if (!row){
+      row = document.createElement('tr'); row.id = 'simrow-' + s.step; row.className = 'new'; row.innerHTML = simRowHTML(s); body.appendChild(row);
+      sim.traceRows[s.step] = key;
+      sim.queue.push({s: s, phase: 'full'});
+    } else if (sim.traceRows[s.step] !== key){
+      row.innerHTML = simRowHTML(s); row.className = 'new';
+      var was = sim.traceRows[s.step]; sim.traceRows[s.step] = key;
+      if (s.res === 'ok' && was.indexOf('"ok"') < 0) sim.queue.push({s: s, phase: 'execute'});
+      else if (s.appr && s.appr !== 'requested' && s.appr !== 'approved') sim.queue.push({s: s, phase: 'stop'});
+    }
+  });
+  simPlayQueue();
+}
+function simPlayQueue(){
+  if (sim.playing || !sim.queue.length || view !== 'sim') return;
+  var item = sim.queue.shift(), s = item.s, o = simOutcome(s), T = s.step;
+  sim.playing = true; clearStations();
+  var segs = [];
+  if (item.phase === 'full'){
+    segs.push(seg('line', INJ0, P(198), 260, function(){ light('trigger'); light('context'); }));
+    segs.push(seg('arc', 198, 270, 240, function(){ light('policy'); setCenter('step ' + T, 'π proposes', shortTool(s.tool)); }));
+    segs.push(seg('arc', 270, 342, 240, function(){ light('checkpoint', o.ck); setCenter('step ' + T, shortTool(s.tool), simCkText(s)); }));
+    if (o.exec){
+      segs.push(seg('arc', 342, 414, 240, function(){ light('effect', o.eff); setCenter('step ' + T, shortTool(s.tool), o.eff === 'pass' ? 'World: changed' : 'World: error'); }));
+      segs.push(seg('arc', 414, 486, 240, function(){ light('record'); }));
+    } else segs.push(seg('arc', 342, 486, 420, function(){ light('record'); if (o.pending) setCenter('step ' + T, shortTool(s.tool), 'waiting for a human'); }));
+    segs.push(seg('arc', 486, 558, 240, function(){ light('context'); }));
+  } else if (item.phase === 'execute'){
+    segs.push(seg('arc', 198, 342, 300, function(){ light('checkpoint', 'pass'); setCenter('step ' + T, shortTool(s.tool), 'C: ' + (s.appr || 'approved')); }));
+    segs.push(seg('arc', 342, 414, 240, function(){ light('effect', 'pass'); setCenter('step ' + T, shortTool(s.tool), 'World: changed'); }));
+    segs.push(seg('arc', 414, 486, 240, function(){ light('record'); }));
+    segs.push(seg('arc', 486, 558, 240, function(){ light('context'); }));
+  } else {
+    segs.push(seg('arc', 198, 342, 300, function(){ light('checkpoint', 'fail'); setCenter('step ' + T, shortTool(s.tool), 'C: ' + s.appr); }));
+    segs.push(seg('arc', 342, 486, 420, function(){ light('record'); }));
+    segs.push(seg('arc', 486, 558, 240, function(){ light('context'); }));
+  }
+  playSegs(segs).then(function(){ sim.playing = false; simPlayQueue(); });
+}
+function simRender(d){
+  sim.data = d;
+  $('#simRun').textContent = d.sim.paused ? 'PAUSED' : 'RUNNING · ' + d.sim.speed + '×';
+  $('#simRun').className = 'badge ' + (d.sim.paused ? 'rec' : 'live');
+  $('#simClock').textContent = 'T+' + d.sim.time + 's';
+  $('#simPause').textContent = d.sim.paused ? 'Resume' : 'Pause';
+  $('#simInject').hidden = d.sim.fault_active; $('#simClearFault').hidden = !d.sim.fault_active;
+  if ($('#simSpeed').value !== String(d.sim.speed)) $('#simSpeed').value = String(d.sim.speed);
+  if ($('#simRole').value !== d.chat.role) $('#simRole').value = d.chat.role;
+  if ($('#simMode').value !== d.chat.mode) $('#simMode').value = d.chat.mode;
+  simRenderTiles(d); simRenderIncident(d); simRenderMsgs(d); simRenderPolicy(d); simRenderVerify(d); simRenderEval(d); simRenderTrace(d);
+  $('#simLogs').textContent = (d.sim.logs || []).join('\n');
+}
+function simApi(path, body){ return api(path, body).then(simRender); }
+function simPoll(){ if (view !== 'sim' || !sim.served) return; api('/api/sim').then(simRender).catch(function(err){ $('#simRun').textContent = 'SERVER?'; $('#simRun').className = 'badge rec'; }); }
+function simStart(){ if (!sim.served) return; simPoll(); if (!sim.timer) sim.timer = setInterval(simPoll, 1000); }
+function simStop(){ if (sim.timer){ clearInterval(sim.timer); sim.timer = null; } }
+function initSim(){
+  if (!/^https?:$/.test(location.protocol)) return;
+  api('/api/sim').then(function(d){
+    sim.served = true; $('#simOffline').hidden = true; $('#simOnline').hidden = false;
+    $('#simSpeed').innerHTML = d.sim.speeds.map(function(x){ return opt(String(x), x + '×', x === d.sim.speed); }).join('');
+    if (!d.llm){ var o = $('#simMode option[value="claude"]'); o.disabled = true; o.textContent = 'Claude (needs API key)'; }
+    $('#simQuick').innerHTML = SIM_QUICK.map(function(q){ return '<button type="button" data-say="' + esc(q) + '">' + esc(q) + '</button>'; }).join('');
+    $('#simQuick').addEventListener('click', function(e){ var b = e.target.closest('[data-say]'); if (b) simSay(b.getAttribute('data-say')); });
+    $('#simForm').addEventListener('submit', function(e){ e.preventDefault(); var t = $('#simInput').value.trim(); if (t){ $('#simInput').value = ''; simSay(t); } });
+    $('#simPause').addEventListener('click', function(){ simApi('/api/sim/control', {action: sim.data && sim.data.sim.paused ? 'resume' : 'pause'}); });
+    $('#simSpeed').addEventListener('change', function(){ simApi('/api/sim/control', {action: 'speed', value: parseFloat($('#simSpeed').value)}); });
+    $('#simInject').addEventListener('click', function(){ simApi('/api/sim/control', {action: 'inject'}); });
+    $('#simClearFault').addEventListener('click', function(){ simApi('/api/sim/control', {action: 'clear'}); });
+    $('#simReset').addEventListener('click', function(){ simResetView(); simApi('/api/sim/control', {action: 'reset', role: $('#simRole').value, mode: $('#simMode').value}); });
+    $('#simRole').addEventListener('change', function(){ simApi('/api/chat/role', {role: $('#simRole').value}); });
+    $('#simMode').addEventListener('change', function(){ simResetView(); simApi('/api/sim/control', {action: 'mode', mode: $('#simMode').value}).catch(function(err){ alertNote(err); }); });
+    $('#simApprove').addEventListener('click', function(e){
+      var a = e.target.closest('[data-approve]'), r = e.target.closest('[data-rejectas]');
+      if (a) simApi('/api/chat/decide', {approver: a.getAttribute('data-approve'), approve: true});
+      if (r) simApi('/api/chat/decide', {approver: r.getAttribute('data-rejectas'), approve: false, note: 'rejected in the demo'});
+    });
+    simRender(d);
+    if (view === 'sim') simStart();
+  }).catch(function(){});
+}
+function simResetView(){ sim.queue = []; sim.traceRows = {}; sim.msgCount = 0; $('#simTraceBody').innerHTML = ''; clearStations(); setCenter('step 0', 'ticket waiting', ''); }
+function simSay(text){
+  var box = $('#simMsgs'); box.insertAdjacentHTML('beforeend', '<div class="msg user"><span>' + esc(text) + '</span><span class="mt">sending…</span></div>'); box.scrollTop = box.scrollHeight;
+  simApi('/api/chat', {text: text}).catch(function(err){ alertNote(err); });
+}
+function alertNote(err){ var m = $('#simMsgs'); m.insertAdjacentHTML('beforeend', '<div class="msg agent"><span>' + esc(err && err.message ? err.message : String(err)) + '</span></div>'); }
+
 /* ---------------- boot ---------------- */
 buildRing();
 initRun(); initFilters();
 initRerank(); initChunk(); initTemp(); initQuant(); initLora(); initSlm(); initGate(); initValid(); initRetry(); initAudit(); initRagas(); initJudge();
 initDrill();
 initLive();
-['run','instruments','drill'].forEach(function(v){ $('#tab-' + v).addEventListener('click', function(){ setView(v); }); });
+initSim();
+['run','instruments','drill','sim'].forEach(function(v){ $('#tab-' + v).addEventListener('click', function(){ setView(v); }); });
 var startView = 'run';
-try { var hv = (location.hash || '').replace('#', ''); if (['run','instruments','drill'].indexOf(hv) >= 0) startView = hv; } catch(e){}
+try { var hv = (location.hash || '').replace('#', ''); if (['run','instruments','drill','sim'].indexOf(hv) >= 0) startView = hv; } catch(e){}
 setView(startView);
-window.addEventListener('hashchange', function(){ try { var hv = location.hash.replace('#', ''); if (hv !== view && ['run','instruments','drill'].indexOf(hv) >= 0) setView(hv); } catch(e){} });
+window.addEventListener('hashchange', function(){ try { var hv = location.hash.replace('#', ''); if (hv !== view && ['run','instruments','drill','sim'].indexOf(hv) >= 0) setView(hv); } catch(e){} });
 })();
 </script>
 
