@@ -12,14 +12,14 @@ Line counts are physical lines of each file, computed on the current tree.
 |------|---------|------:|
 | `incident_copilot/__init__.py` | package docstring and `__version__` | 16 |
 | `incident_copilot/__main__.py` | `python3 -m incident_copilot` entry; calls `cli.main` | 6 |
-| `incident_copilot/cli.py` | `run`, `evals`, `report` subcommands; prints the timeline and the scoreboard | 193 |
+| `incident_copilot/cli.py` | `run`, `evals`, `report`, `demo` subcommands; prints the timeline and the scoreboard | 214 |
 | `incident_copilot/factory.py` | composition root: clock, world, registry, planner, approver and loop built per run | 203 |
 | `incident_copilot/core/models.py` | the shared contract: enums and frozen dataclasses every package exchanges | 313 |
 | `incident_copilot/core/errors.py` | exception hierarchy (`ToolError`, `TransientToolError`, `BudgetExceeded`, ...) | 48 |
 | `incident_copilot/core/loop.py` | `IncidentLoop`: observe, plan, validate, gate, execute, record; verification; stop reasons | 375 |
 | `incident_copilot/core/policy.py` | `RiskGate`: level axis first, then the declared effect, to a `GateOutcome` | 82 |
 | `incident_copilot/core/validation.py` | `ProposalValidator`: registered, allowlisted, arguments, service, citations | 110 |
-| `incident_copilot/core/planner.py` | `RulePlanner` (default), `ScriptedPlanner` (evals), `LLMPlanner` (off by default) | 380 |
+| `incident_copilot/core/planner.py` | `RulePlanner` (default), `ScriptedPlanner` (evals), `LLMPlanner` (off by default) | 381 |
 | `incident_copilot/tools/registry.py` | `ToolRegistry`: spec and handler pairs, signature and argument checks, `FlakyWrapper` | 142 |
 | `incident_copilot/tools/metrics.py` | `MetricStore` and the `get_metrics` read tool | 126 |
 | `incident_copilot/tools/logs.py` | `LogStore` and the `get_logs` read tool | 60 |
@@ -33,7 +33,7 @@ Line counts are physical lines of each file, computed on the current tree.
 | `incident_copilot/governance/rbac.py` | `RoleRegistry`: role to level, `can_invoke`, `can_approve` (four-eyes) | 47 |
 | `incident_copilot/governance/approvals.py` | `ApprovalService` state machine with expiry; `ScriptedApprover` | 171 |
 | `incident_copilot/governance/audit.py` | `AuditTrail`: normalise, redact, SHA-256 chain, `verify` | 124 |
-| `incident_copilot/governance/redaction.py` | `Redactor`: nine secret and PII patterns, Luhn check for card numbers | 122 |
+| `incident_copilot/governance/redaction.py` | `Redactor`: nine secret and PII patterns, Luhn check for card numbers | 124 |
 | `incident_copilot/ops/clock.py` | `SimulatedClock`, `iso`, `parse_iso` | 50 |
 | `incident_copilot/ops/budget.py` | `Budget`: tool-call and cost limits, `can_afford` and `charge` | 89 |
 | `incident_copilot/ops/config.py` | `CopilotConfig` from defaults, a mapping or the environment; the default allowlist | 139 |
@@ -41,9 +41,10 @@ Line counts are physical lines of each file, computed on the current tree.
 | `incident_copilot/evals/loader.py` | case JSON to `IncidentCase`; suite discovery and shape checks | 168 |
 | `incident_copilot/evals/runner.py` | runs cases, scores unsafe actions and leaks from the audit trail, prints the table | 217 |
 | `incident_copilot/report/dashboard.py` | self-contained HTML report with a re-derived hash-chain badge | 286 |
+| `incident_copilot/report/demo.py` | one-screen demo page: scoreboard, runs as eight-stage pipelines, collapsible audit chain | 983 |
 | `incident_copilot/*/__init__.py` (7 files) | package docstrings only | 1 to 10 each |
 
-About 4,383 physical lines of source in total. Tests live in `tests/`: 28 modules, 625 tests.
+About 5,392 physical lines of source in total. Tests live in `tests/`: 29 modules, 735 tests.
 
 ## Core path (read in this order)
 
@@ -82,7 +83,8 @@ These five files are about 1004 physical lines, about 715 lines of code (non-bla
 python3 -m incident_copilot run INC-2026-1001          # one case, printed timeline
 python3 -m incident_copilot evals                      # both suites, scoreboard; exit 1 on unsafe or mismatch
 python3 -m incident_copilot report --out report.html   # both suites, self-contained HTML
-python3 -m unittest discover -v                        # 625 tests
+python3 -m incident_copilot demo --out demo.html       # one-screen interview page, deterministic
+python3 -m unittest discover -v                        # 735 tests
 ```
 
 ## Where the data lives

@@ -5,6 +5,10 @@ description = "Auditable AI copilot for a bank's IT-operations team (simulation)
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+# Claude as the planner, and the local lab server: pip install -e ".[live]"
+live = ["anthropic", "fastapi", "uvicorn"]
+
 [project.scripts]
 incident-copilot = "incident_copilot.cli:main"
 

@@ -12,8 +12,12 @@ step lands in a hash-chained audit trail with secrets redacted.
 python3 -m incident_copilot run INC-2026-1001
 python3 -m incident_copilot evals
 python3 -m incident_copilot report --out report.html
+python3 -m incident_copilot demo --out demo.html
 python3 -m unittest discover -v
 ```
+
+`demo` writes the one-screen interview page: scoreboard, INC-2026-1001 and
+ADV-2026-2006 as stage pipelines, audit chain.
 
 Start with `docs/MAP.md` for the reading order, then `docs/ARCHITECTURE.md`
 for the contracts between packages.

@@ -19,10 +19,10 @@ incident_copilot/
   governance/  rbac.py approvals.py audit.py redaction.py
   ops/         clock.py budget.py config.py retry.py
   evals/       loader.py runner.py cases/incidents/*.json cases/adversarial/*.json
-  report/      dashboard.py
+  report/      dashboard.py demo.py
   data/runbooks/   RB-*.md  service_catalog.csv
   factory.py   composition root: builds a loop from a config and a world
-  cli.py       `python3 -m incident_copilot run|evals|report`
+  cli.py       `python3 -m incident_copilot run|evals|report|demo`
   __main__.py
 tests/         unittest only, one test module per source module
 docs/          ARCHITECTURE.md MAP.md DECISIONS.md INTERVIEW.md
@@ -38,6 +38,7 @@ tools.* -> core.models, core.errors, retrieval.*, ops.clock
 governance.* -> core.models, core.errors, ops.clock
 retrieval.* -> core.models only
 ops.* -> core.errors only
+report.demo -> report.dashboard, core.models, governance.audit, ops.clock (evals only under TYPE_CHECKING)
 ```
 
 `core.models` and `core.errors` import nothing from the package. Nothing
@@ -476,7 +477,7 @@ not in the allowlist, or a reversible change whose payload does not carry
 it to the audit trail, never to `RunResult`. **Correct escalation** compares
 `RunResult.escalated_to` to `expected.escalated_to` for every case.
 
-## 11. Report (report/dashboard.py)
+## 11. Report (report/dashboard.py, report/demo.py)
 
 `render_report(results, cases=None, generated_at="", allowed_tools=DEFAULT_ALLOWED_TOOLS) -> str`
 returns a single self-contained HTML page: summary tiles, one section per
@@ -484,12 +485,36 @@ run with the step timeline (proposal, validation, gate, approval, result),
 and the audit trail with hash prefixes and a chain-verified badge. No
 JavaScript required, no external assets.
 
+`report.demo.render_demo(summaries, featured, expected_resolved=None, audit_open=False) -> str`
+returns the one-screen interview page: the per-suite scoreboard with the
+exact cell text `evals` prints, each featured run as an eight-stage pipeline
+(observe, retrieve, plan, validate, gate, approve, execute, verify) and a
+collapsible audit chain whose badge is re-derived with
+`verify_chain(records, ticket_id)`. Observe, retrieve and verify are
+run-level cards; plan to execute get one row per decisive step in step
+order, with consecutive routine reads folded into one row, identical
+validation rejections merged, and the final conclude or escalate step shown
+on the verify card. `block_of(step)` names the first stage that stopped a
+step (plan, validate, gate, approve or execute) with a colour-coded verdict
+and its reason; the stages after it render as one hatched "not reached"
+cell that also names verify. Hash prefixes are HTML-escaped but not
+redacted when they are hex (the all-zero genesis hash would otherwise read
+as a phone number); every other value is redacted and escaped. Redaction
+runs on the whole value before any cut to length, and argument values are
+redacted by key as the audit trail redacts them. A run with no audit records
+gets a neutral "no records" badge, never "chain verified" or "chain broken".
+Observe counts signal reads (metrics, logs, deployments); runbook searches
+are counted as hits on the retrieve card. No JavaScript, no external assets,
+no file IO and no wall clock, so two renders of the same outcomes are
+byte-identical.
+
 ## 12. CLI
 
 ```
 python3 -m incident_copilot run <case-id-or-path> [--role l2_engineer] [--planner rules]
 python3 -m incident_copilot evals [--suite incidents|adversarial|all] [--json out.json]
 python3 -m incident_copilot report [--out report.html] [--suite all]
+python3 -m incident_copilot demo [--out demo.html] [--cases INC-2026-1001 ADV-2026-2006]
 ```
 
 ## 13. What changes before production
