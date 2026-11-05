@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>try{var sh=location.hostname;if((sh==="localhost"||sh==="127.0.0.1")&&/[?&]study\b/.test(location.search))document.documentElement.classList.add("study");}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>[hidden]{display:none!important}body{margin:0}img{max-width:100%}</style>
 </head>
@@ -331,9 +332,10 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .foot{font-size:13.5px;color:var(--muted);display:grid;gap:6px;max-width:90ch;padding-top:8px;border-top:1px solid var(--rule)}
 .foot a{color:var(--accent)}
-/* Study / revision content (Instruments, Drill, predict + notice boxes, footer) is tagged data-study and hidden
-   for the interview build. To restore it: delete this rule and set STUDY_VISIBLE = true in the script. */
-[data-study]{display:none !important}
+/* Study / revision content (Instruments, Drill, predict + notice boxes, footer) is tagged data-study. It shows only on
+   localhost with ?study in the URL (e.g. http://localhost:8000/?study); everywhere else, Render included, it is hidden. */
+html:not(.study) [data-study]{display:none !important}
+html.study [data-public]{display:none !important}
 @media (prefers-reduced-motion:reduce){table.trace tr.new{animation:none}.barrow .fill,.stack span{transition:none}}
 @media (max-width:560px){.barrow{grid-template-columns:96px minmax(0,1fr) 56px}.crow{grid-template-columns:20px minmax(0,1fr) 28px}.crow .h{display:none}}
 </style>
@@ -341,7 +343,7 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
 <div class="wrap">
 <header class="top">
   <div class="eyebrow" data-study>Interview bench · AI engineer, Thu 5 Nov · built from your incident-agent runs</div>
-  <div class="eyebrow">Bank IT operations · agentic incident copilot</div>
+  <div class="eyebrow" data-public>Bank IT operations · agentic incident copilot</div>
   <h1>Incident Agent Lab</h1>
   <div class="law" aria-label="The general loop every agent runs">
     <span class="m">a<sub>t</sub> = π(c<sub>t</sub>)</span><span class="arrow">→</span>
@@ -1283,7 +1285,7 @@ function initRun(){
 }
 
 /* ---------------- views, filters, hint line ---------------- */
-var STUDY_VISIBLE = false;
+var STUDY_VISIBLE = document.documentElement.classList.contains('study');
 var VIEWS = STUDY_VISIBLE ? ['run','instruments','drill','sim'] : ['run','sim'];
 var view = 'run', filter = 'all', picked = null;
 function setView(v){
