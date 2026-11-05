@@ -79,6 +79,15 @@ def page() -> FileResponse:
     return FileResponse(LAB_PAGE)
 
 
+EVALS_PAGE = LAB_PAGE.parent / "evals.html"
+
+
+@app.get("/evals")
+def evals_page() -> FileResponse:
+    """The Claude-as-planner eval write-up (static page)."""
+    return FileResponse(EVALS_PAGE)
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     default = os.environ.get("IA_MODEL", "claude-sonnet-5-5")
