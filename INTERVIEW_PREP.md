@@ -1,5 +1,7 @@
 # Deutsche Bank AI Engineer interview, Thu 5 Nov 2026, 10:00 UK (Teams)
 
+> Historical working notes from November 2026. For the current application use the [release guide](docs/RELEASE.md), [architecture](docs/ARCHITECTURE.md) and [demo](docs/DEMO.md). Older model access instructions and results are retired.
+
 Everything for tomorrow in one file: the checklist, the 90-second design answer, the
 5-minute demo script, the architecture decisions and why, every topic on Smriti's list
 with a one-breath answer and a deeper point, the numbers to have at hand, the questions

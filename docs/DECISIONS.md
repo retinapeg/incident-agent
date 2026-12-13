@@ -1,5 +1,7 @@
 # Architecture decision log
 
+> Historical working notes from November 2026. For the current application use the [release guide](RELEASE.md), [architecture](ARCHITECTURE.md) and [demo](DEMO.md). Older model access instructions and results are retired.
+
 Each entry names the decision, why it was taken, what was rejected, where it lives and one or two tests that would fail if it were reverted. Test ids are `tests/test_<module>.py::<Class>::<method>`.
 
 ## 1. Dataclass models with enums as the single shared contract
