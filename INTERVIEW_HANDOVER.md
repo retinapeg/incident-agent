@@ -1,5 +1,7 @@
 # Interview handover: the payments operations copilot
 
+> Historical working notes from November 2026. For the current application use the [release guide](docs/RELEASE.md), [architecture](docs/ARCHITECTURE.md) and [demo](docs/DEMO.md). Older model access instructions and results are retired.
+
 The question this system answers, from the previous interview:
 
 > "I want a chatbot that understands the queries, understands what's happening in the

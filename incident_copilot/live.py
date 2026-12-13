@@ -4,14 +4,14 @@ The loop itself is not changed. Each Step press builds a fresh loop for the case
 replays the proposals already made, lets the real planner make exactly one new
 proposal, and caps the run there. The simulated world, clock and approver are
 deterministic, so replaying the same proposals reproduces the same steps; only the
-new proposal can differ. With Claude as the planner, each press is one model call.
+new proposal can differ. The web lab runs offline. Tests may inject a completion client.
 """
 from __future__ import annotations
 
 import json
 import threading
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Callable, Mapping
 
 from incident_copilot import factory
@@ -25,7 +25,8 @@ from incident_copilot.core.models import (
     StopReason,
 )
 from incident_copilot.core.planner import LLMClient, Planner
-from incident_copilot.evals.loader import IncidentCase, find_case
+from incident_copilot.evals.loader import IncidentCase, list_case_paths, load_case
+from incident_copilot.governance.audit import verify_chain
 from incident_copilot.governance.redaction import Redactor
 from incident_copilot.ops.config import LLM_PLANNER, PLANNERS, CopilotConfig
 
@@ -39,7 +40,10 @@ ClientFactory = Callable[[str], LLMClient]
 
 def prepare_case(case_id: str, role: str | None = None, planner: str | None = None) -> IncidentCase:
     """The case with the principal's role and the planner type replaced when asked."""
-    case = find_case(case_id)
+    path = next((p for p in list_case_paths() if p.stem == case_id), None)
+    if path is None:
+        raise KeyError("unknown fixture ID")
+    case = load_case(path)
     if role:
         case = replace(case, principal=replace(case.principal, role=Role(role)))
     if planner:
@@ -153,6 +157,8 @@ class LiveSession:
     llm_calls: list[dict[str, Any]] = field(default_factory=list)
     steps: list[dict[str, Any]] = field(default_factory=list)
     stop: dict[str, Any] | None = None
+    audit: list[dict[str, Any]] = field(default_factory=list)
+    chain_ok: bool | None = None
 
     @property
     def done(self) -> bool:
@@ -176,7 +182,7 @@ class LiveEngine:
         client = None
         if kind == LLM_PLANNER:
             if self._client_factory is None:
-                raise ValueError("no LLM client configured: set ANTHROPIC_API_KEY and restart")
+                raise ValueError("no LLM client configured for live stepping")
             client = self._client_factory(model or "")
         inner = factory.build_planner({"type": kind, **case.planner}, client, config.allowed_tools)
         session = LiveSession(case, config, kind, model if client else None, inner, client)
@@ -209,12 +215,21 @@ class LiveEngine:
             session.calls_seen = len(calls)
         if _finished(result, cap, session.config):
             session.stop = stop_view(result)
+            session.audit = [asdict(entry) for entry in result.audit]
+            session.chain_ok = bool(
+                result.audit and result.audit[0].event == "run_started"
+                and result.audit[-1].event == "run_stopped"
+                and verify_chain(result.audit, result.ticket_id)
+            )
 
     def _view(self, session_id: str, session: LiveSession) -> dict[str, Any]:
         case = session.case
         ok = [call for call in session.llm_calls if call.get("outcome") == "ok"]
         return {
-            "session": session_id,
+            "session": session_id, "audit": session.audit, "chain_ok": session.chain_ok,
+            # Preserve 1.0 vs 1 in the hashed records across JavaScript's Number type.
+            "audit_json": json.dumps(session.audit, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=False) if session.done else None,
             "case": {"id": case.case_id, "title": case.title, "suite": case.suite,
                      "who": f"{case.principal.user_id} ({case.principal.role.value})"},
             "planner": session.kind, "model": session.model,

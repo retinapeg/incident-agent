@@ -1,5 +1,7 @@
 # Overnight build report
 
+> Historical working notes from November 2026. For the current application use the [release guide](docs/RELEASE.md), [architecture](docs/ARCHITECTURE.md) and [demo](docs/DEMO.md). Older model access instructions and results are retired.
+
 Built unattended on the night of 2026-11-03 to 2026-11-04. Everything in this
 repository was produced in four phases: interfaces first, packages in parallel,
 tests and docs, then ten graded bug-hunt branches cut from the `baseline` tag.

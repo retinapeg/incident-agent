@@ -13,4 +13,4 @@ The package is organised by responsibility:
 See ``docs/ARCHITECTURE.md`` for the contracts between packages.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

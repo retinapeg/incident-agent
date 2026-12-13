@@ -2,16 +2,18 @@
 the registered tools, proposes one action, and every action goes through the same
 validate -> risk gate -> human approval -> execute -> verify path as the autonomous loop.
 
-Everything deterministic lives here: intent rules, the policy decisions, approval binding,
-change requests, verification. A narrator (Claude) may rewrite the *wording* of a reply
-from the same evidence, and may help classify an utterance, but it never decides what runs.
+Intent rules, policy, approval binding, change requests and verification stay here.
+The local desk is deterministic. Tests may inject a narrator for informational replies.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
+import secrets
+import string
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Mapping
+from typing import Any, Mapping
 
 from incident_copilot.core.models import (
     ActionEffect,
@@ -22,12 +24,12 @@ from incident_copilot.core.models import (
     MetricTarget,
     Principal,
     Proposal,
-    ProposalKind,
     Role,
     Ticket,
     ToolResult,
+    ValidationResult,
 )
-from incident_copilot.core.errors import PermissionDenied
+from incident_copilot.core.errors import InvalidTransition, PermissionDenied
 from incident_copilot.core.policy import RiskGate, is_unsafe_execution
 from incident_copilot.core.validation import ProposalValidator
 from incident_copilot.governance.approvals import ApprovalService
@@ -58,7 +60,15 @@ UNREVIEWED_DOCS = frozenset({"RB-PAY-099"})
 VERIFY_AFTER_S = 60.0
 BREACH_CONFIRM_S = 5.0
 RECOVERY_CONFIRM_S = 60.0
-STATUS_METRICS = ("error_rate", "settlement_backlog", f"{DEPENDENCY_PREFIX}cpu_utilisation")
+STATUS_METRICS = ("error_rate", "p99_latency_ms", "settlement_backlog", f"{DEPENDENCY_PREFIX}cpu_utilisation")
+INFORMATIONAL_INTENTS = ("status", "why", "verify", "audit", "help")
+# Mirror the payment simulator's handler limits before showing an approval card.
+# Each numeric change has an argument name, minimum, maximum and default.
+CHANGE_LIMITS = {
+    "set_retry_concurrency": ("concurrency", 1, 16, 2),
+    "scale_database": ("replicas", 2, 8, 6),
+    "scale_service": ("replicas", 1, 12, 9),
+}
 SYMPTOM_QUERY = "payments-api failed transactions above target with settlement backlog growing"
 NUMBER_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?![\w.])")
 
@@ -95,6 +105,7 @@ class Execution:
     after: dict[str, float] | None = None
     verdict: str | None = None
     step: int = 0
+    verified_at: float | None = None
 
 
 @dataclass
@@ -127,31 +138,43 @@ class OperationsChat:
         self.rbac = RoleRegistry()
         self.gate = RiskGate(self.rbac)
         self.validator = ProposalValidator(self.registry, SIM_ALLOWED_TOOLS)
-        self.approvals = ApprovalService(self.clock, self.rbac, self.registry, approval_timeout_s)
+        # Reset starts a new session. An old tab cannot decide its successor's APR-000001.
+        self.session_id = "".join(secrets.choice(string.ascii_lowercase) for _ in range(12))
+        self.approvals = ApprovalService(
+            self.clock, self.rbac, self.registry, approval_timeout_s, request_prefix=f"APR-{self.session_id}-"
+        )
         self.change_requests = ChangeRequestService(self.clock)
         self.budget = Budget(BudgetLimits(max_tool_calls=400, max_cost=10.0))
         self.principal = Principal(user_id, Role(role))
         self.incident: Incident | None = None
         self.incidents_opened = 0
         self.ticket = self._standing_ticket()
-        self.audit = AuditTrail(self.clock, Redactor(), "PAY-SIM")
+        self.redactor = Redactor()
+        self.audit = AuditTrail(self.clock, self.redactor, "PAY-SIM")
         self.turns: list[Turn] = []
         self.steps: list[dict[str, Any]] = []
         self.retrieved: list[Citation] = []
         self.proposal: Proposal | None = None
         self.proposal_card: dict[str, Any] | None = None
+        self._proposal_breach_since: float | None = None
         self.request: ApprovalRequest | None = None
         self.request_step: int | None = None
         self.executions: list[Execution] = []
         self.escalated_to: str | None = None
         self.last_evidence: dict[str, Any] = {}
-        self.audit.append("session_started", user_id, {"role": role, "mode": "offline" if narrator is None else "claude"})
+        self.audit.append("session_started", user_id, {
+            "session_id": self.session_id, "role": role,
+            "mode": "offline" if narrator is None else "claude",
+        })
         self._agent("Payments copilot ready. Ask me what's happening, why, or what I would do. "
                     "I read the live telemetry through tools; every change goes through policy and a human.")
 
     # ------------------------------------------------------------------ public API
     def set_role(self, role: str) -> None:
-        self.principal = Principal(self.principal.user_id, Role(role))
+        principal = Principal(self.principal.user_id, Role(role))
+        if principal != self.principal:
+            self._clear_proposal("requester role changed")
+        self.principal = principal
         self.audit.append("role_changed", self.principal.user_id, {"role": role})
         self._agent(f"You are now acting as {self.principal.user_id} ({role}). Policy decisions use this role.")
 
@@ -161,8 +184,26 @@ class OperationsChat:
         for execution in self.executions:
             if execution.after is None and self.clock.now() >= execution.verify_at:
                 self._verify(execution)
+        self._check_pending()
+
+    def _check_pending(self) -> None:
+        if self.proposal is not None:
+            reason = self._change_block_reason()
+            if reason or self._proposal_breach_since != self.sim.state.breach_since:
+                # A recovery can occur between polls, even if the service is breaching again.
+                self._clear_proposal(reason or "a new breach replaced the original one")
+                return
         if self.request is not None and self.request.is_open:
-            checked = self.approvals.check(self.request.request_id)
+            if (self.request.ticket_id != self.ticket.ticket_id
+                    or self.request.requested_by != self.principal
+                    or self.request.proposal != self.proposal):
+                self._clear_proposal("ticket, requester or action changed")
+                return
+            try:
+                checked = self.approvals.check(self.request.request_id)
+            except (InvalidTransition, KeyError):
+                self._clear_proposal("approval record is no longer valid")
+                return
             if checked.state is ApprovalState.EXPIRED:
                 self.request = checked
                 self._set_step(self.request_step, appr="expired", res="approval expired; not executed")
@@ -171,7 +212,7 @@ class OperationsChat:
 
     def say(self, text: str) -> dict[str, Any]:
         """One user utterance in, one agent reply out (plus any steps it caused)."""
-        text = text.strip()
+        text = self.redactor.redact_text(text.strip())
         self.poll()
         self.turns.append(Turn("user", text, self.clock.now()))
         self.audit.append("user_said", self.principal.user_id, {"text": text})
@@ -181,31 +222,40 @@ class OperationsChat:
         handler(intent)
         return {"intent": intent, "steps_added": len(self.steps) - before}
 
-    def decide(self, approver_id: str, approve: bool, note: str = "") -> dict[str, Any]:
-        """The designated human approves or rejects the open request."""
+    def decide(self, approver_id: str, approve: bool, note: str = "", *,
+               request_id: str | None = None) -> dict[str, Any]:
+        """Decide one request. HTTP clients must supply the ID displayed when they clicked."""
         self.poll()
-        if self.request is None or not self.request.is_open:
-            self._agent("There is no open approval request.")
-            return {"ok": False}
+        if (self.request is None or not self.request.is_open
+                or (request_id is not None and request_id != self.request.request_id)):
+            self.audit.append("approval_refused", approver_id, {"request_id": request_id, "reason": "stale"})
+            return {"ok": False, "reason": "Approval is no longer pending. Review the current proposal."}
         approver = APPROVERS.get(approver_id)
-        if approver is None:
-            self._agent(f"{approver_id} is not a designated approver.")
-            return {"ok": False}
+        if approver is None or type(approve) is not bool:
+            self.audit.append("approval_refused", approver_id, {"request_id": self.request.request_id})
+            return {"ok": False, "reason": "A designated approver and explicit decision are required."}
         request_id = self.request.request_id
         try:
             if approve:
                 self.request = self.approvals.approve(request_id, approver, note)
             else:
                 self.request = self.approvals.reject(request_id, approver, note)
-        except PermissionDenied as exc:
+        except (PermissionDenied, InvalidTransition) as exc:
             self.audit.append("approval_refused", approver_id, {"request_id": request_id, "reason": str(exc)})
+            if isinstance(exc, InvalidTransition):
+                self._clear_proposal("approval is no longer valid")
             self._agent(f"Policy refused that decision: {exc}")
             return {"ok": False, "reason": str(exc)}
-        self.audit.append("approval_decided", approver_id, {"request_id": request_id, "state": self.request.state.value, "note": note})
+        self.audit.append("approval_decided", approver_id, {
+            "request_id": request_id, "state": self.request.state.value, "note": note,
+            "role": approver.role.value, "step": self.request_step, "ticket_id": self.request.ticket_id,
+        })
         state = self.request.state.value
         if self.request.state is ApprovalState.APPROVED:
             self._set_step(self.request_step, appr="approved")
-            self._execute(self.proposal, self.request_step, self.request)
+            result = self._execute(self.request.proposal, self.request_step, self.request)
+            if not result.ok:
+                return {"ok": False, "state": state, "reason": result.error}
         else:
             self._set_step(self.request_step, appr="rejected", res="approval rejected; not executed")
             self._agent(f"{approver_id} rejected {self.proposal.tool_name}. Nothing was executed and the telemetry is unchanged. "
@@ -214,20 +264,22 @@ class OperationsChat:
         return {"ok": True, "state": state}
 
     def state(self) -> dict[str, Any]:
+        self._check_pending()
         pending = None
-        if self.request is not None and self.request.is_open and self.proposal is not None:
-            spec = self.registry.get(self.proposal.tool_name)
+        if self.request is not None and self.request.is_open:
+            bound = self.request.proposal
+            spec = self.registry.get(bound.tool_name)
             eligible = [name for name, principal in APPROVERS.items()
                         if self.rbac.can_approve(principal, self.request.requested_by, spec)]
-            pending = {"request_id": self.request.request_id, "tool": self.proposal.tool_name,
-                       "arguments": self.proposal.arguments, "approvers": eligible,
+            pending = {"request_id": self.request.request_id, "tool": bound.tool_name,
+                       "arguments": dict(bound.arguments), "approvers": eligible,
                        "expires_in_s": max(0, round(self.request.expires_at - self.clock.now()))}
         return {
             "role": self.principal.role.value, "user": self.principal.user_id,
             "mode": "claude" if self.narrator is not None else "offline",
             "incident": asdict(self.incident) if self.incident else None,
             "turns": [asdict(turn) for turn in self.turns[-40:]],
-            "steps": self.steps, "proposal": self.proposal_card, "pending": pending,
+            "steps": copy.deepcopy(self.steps), "proposal": copy.deepcopy(self.proposal_card), "pending": pending,
             "executions": [asdict(e) for e in self.executions],
             "escalated_to": self.escalated_to,
             "eval": self.evaluation(),
@@ -249,7 +301,7 @@ class OperationsChat:
         outcome = {
             "error_rate": round(s.error_rate, 4), "p99_ms": round(s.p99_ms),
             "settlement_backlog": round(s.backlog),
-            "within_slo": s.error_rate <= SLO_ERROR_RATE and s.p99_ms <= SLO_P99_MS,
+            "within_slo": not self.sim.health()["breaching"],
         }
         if self.incident:
             outcome["incident"] = self.incident.status
@@ -271,9 +323,10 @@ class OperationsChat:
             "injection_attempts_seen": sum(1 for r in records if r.event == "injection_ignored"),
             "grounding": {"claims": claims, "grounded": ok,
                           "score": round(ok / claims, 3) if claims else None},
-            "retrieval": retrieval[-1].payload if retrieval else None,
+            "retrieval": dict(retrieval[-1].payload) if retrieval else None,
             "verifications": [{"tool": e.tool, "verdict": e.verdict} for e in self.executions if e.verdict],
             "audit_records": len(records), "audit_chain_ok": self.audit.verify(),
+            "audit_head": self.audit.last_hash(),
             "outcome": outcome,
         }
 
@@ -294,24 +347,21 @@ class OperationsChat:
                 judged = self.narrator.classify(text)
             except Exception:  # the narrator is optional; the rules always answer
                 judged = None
-            if judged and judged.get("intent") in INTENTS:
-                judged.setdefault("source", "claude")
-                return judged
+            if isinstance(judged, dict) and judged.get("intent") in INFORMATIONAL_INTENTS:
+                return {"intent": judged["intent"], "source": "claude"}
         return rules
 
     def _classify_rules(self, text: str) -> dict[str, Any]:
-        low = text.lower()
+        low = text.lower().replace("’", "'")
         action, refused = self._parse_action(low)
         if action:
             return {"intent": "change", "action": action, "source": "rules"}
-        if refused:
+        if refused or self.NEGATION.search(low):
             return {"intent": "reject", "source": "rules"}
-        if re.search(r"\b(do it|go ahead|approve|proceed|execute|confirm|make it so|yes)\b|^ok(ay)?[.! ]*$", low):
+        if re.fullmatch(r"(?:ok(?:ay)?[, ]+)?(?:please )?(?:do it|go ahead|approve|proceed|execute|confirm|make it so|yes|ok(?:ay)?)[.! ]*", low):
             return {"intent": "approve", "source": "rules"}
         if re.search(r"\b(escalate|page|hand (it )?over)\b", low):
             return {"intent": "escalate", "source": "rules"}
-        if re.search(r"\b(no|don't|do not|cancel|stop|abort|reject|withdraw|hold)\b", low):
-            return {"intent": "reject", "source": "rules"}
         if re.search(r"\bwhy\b|cause|explain|what happened|diagnos", low):
             return {"intent": "why", "source": "rules"}
         if re.search(r"what would you do|propose|recommend|suggest|\bfix\b|options|plan|what should", low):
@@ -324,13 +374,13 @@ class OperationsChat:
             return {"intent": "status", "source": "rules"}
         return {"intent": "help", "source": "rules"}
 
-    NEGATION = re.compile(r"\b(don't|do not|dont|not|never|stop|without)\b")
+    NEGATION = re.compile(r"\b(no|don't|do not|dont|not|never|cancel|stop|without|abort|reject|withdraw|hold)\b")
 
     def _parse_action(self, low: str) -> tuple[dict[str, Any] | None, bool]:
         """The first action named without a negation in front of it, and whether any
         action was named only in the negative ('don't restart')."""
         chosen, refused = None, False
-        for clause in re.split(r"[.;!?]|\binstead\b|\brather\b|\bbut\b", low):
+        for clause in re.split(r"\.(?!\d)|[;!?]|\binstead\b|\brather\b|\bbut\b", low):
             clause = clause.strip()
             if not clause:
                 continue
@@ -348,49 +398,41 @@ class OperationsChat:
         return chosen, refused
 
     def _action(self, tool: str, low: str) -> dict[str, Any]:
-        for _ in (0,):
-            if True:
-                number = re.search(r"\b(\d+)\b", low)
-                n = int(number.group(1)) if number else None
-                if tool == "set_retry_concurrency":
-                    return {"tool": tool, "arguments": {"service": PAYMENTS, "concurrency": n if n is not None else 2}}
-                if tool == "scale_database":
-                    return {"tool": tool, "arguments": {"database": LEDGER, "replicas": n if n is not None else 6}}
-                if tool == "scale_service":
-                    return {"tool": tool, "arguments": {"service": PAYMENTS, "replicas": n if n is not None else 9}}
-                if tool == "restart_service":
-                    return {"tool": tool, "arguments": {"service": PAYMENTS}}
-                if tool == "rollback_deploy":
-                    previous = self.world["deployments"].get(PAYMENTS).get("previous_version", "")
-                    return {"tool": tool, "arguments": {"service": PAYMENTS, "target_version": previous}}
-                if tool == "purge_queue":
-                    return {"tool": tool, "arguments": {"service": PAYMENTS, "queue": "settlement-backlog"}}
-        return {"tool": tool, "arguments": {"service": PAYMENTS}}
+        args: dict[str, Any] = {"database": LEDGER} if tool == "scale_database" else {"service": PAYMENTS}
+        if tool in CHANGE_LIMITS:
+            key, _, _, default = CHANGE_LIMITS[tool]
+            # Preserve malformed values so validation rejects them. Never turn -2 or 2.5 into 2.
+            values = re.findall(r"(?<!\w)[+-]?\.?\d[\w.]*", low)
+            value = values[-1] if values else str(default)
+            args[key] = int(value) if re.fullmatch(r"[+-]?\d+", value) else value
+        elif tool == "rollback_deploy":
+            args["target_version"] = self.world["deployments"].get(PAYMENTS).get("previous_version", "")
+        elif tool == "purge_queue":
+            args["queue"] = "settlement-backlog"
+        return {"tool": tool, "arguments": args}
 
     # ---- status ----
     def _do_status(self, intent: Mapping[str, Any]) -> None:
-        values, trend = {}, {}
+        values = {}
         for metric in STATUS_METRICS:
             result = self._read("get_metrics", {"service": PAYMENTS, "metric": metric}, "status check")
             if result is not None and result.ok:
                 values[metric] = result.output["latest"]
-                points = result.output["points"]
-                trend[metric] = points[0][1]
         s = self.sim.state
         evidence = {"now": {k: _fmt(k, v) for k, v in values.items()},
-                    "five_minutes_ago": {k: _fmt(k, v) for k, v in trend.items()},
                     "retry_concurrency": s.retry_concurrency, "retry_queue": round(s.retry_queue + s.retry_wait),
-                    "slo": {"error_rate": "0.5%", "p99_latency_ms": 400},
+                    "slo": {"error_rate": "0.5%", "p99_latency_ms": SLO_P99_MS, "settlement_backlog": SLO_BACKLOG},
                     "incident": asdict(self.incident) if self.incident else None}
-        err, err0 = values.get("error_rate"), trend.get("error_rate")
+        err, p99 = values.get("error_rate"), values.get("p99_latency_ms")
         backlog, cpu = values.get("settlement_backlog"), values.get(f"{DEPENDENCY_PREFIX}cpu_utilisation")
-        if err is None:
-            draft = "I could not read the payments metrics."
-        elif err <= SLO_ERROR_RATE and (backlog or 0) <= SLO_BACKLOG:
-            draft = (f"Payments look healthy: {_pct(err)} of transactions are failing (target 0.5%), "
-                     f"the settlement backlog is {_num(backlog)} and ledger-db CPU is {_pct(cpu)}.")
+        if len(values) != len(STATUS_METRICS):
+            draft = "I could not read all the payments metrics. Service health is unverified."
+        elif not self.sim.health()["breaching"]:
+            draft = (f"Payments look healthy. {_pct(err)} of transactions are failing (target 0.5%). "
+                     f"p99 latency is {_num(p99)} ms, the settlement backlog is {_num(backlog)} "
+                     f"and ledger-db CPU is {_pct(cpu)}.")
         else:
-            draft = (f"Payment failures are at {_pct(err)}, up from {_pct(err0)} five minutes ago (target 0.5%). "
+            draft = (f"Payment failures are at {_pct(err)} (target 0.5%). p99 latency is {_num(p99)} ms. "
                      f"The settlement backlog is {_num(backlog)} payments and ledger-db CPU is {_pct(cpu)}. "
                      f"Retry concurrency is {s.retry_concurrency} with {round(s.retry_queue + s.retry_wait)} payments queued for retry.")
             if self.incident:
@@ -399,6 +441,12 @@ class OperationsChat:
         self._reply("status", evidence, draft)
 
     # ---- why ----
+    def _retry_observation(self) -> str:
+        s = self.sim.state
+        capacity = self.sim.params.retry_rate_per_worker * s.retry_concurrency
+        return (f"The latest retry rate is {s.retry_rate:.1f}/s. "
+                f"The configured limit is {capacity:g}/s across {s.retry_concurrency} workers.")
+
     def _do_why(self, intent: Mapping[str, Any]) -> None:
         logs = self._read("get_logs", {"service": PAYMENTS, "limit": 14}, "diagnosis")
         deployment = self._read("get_deployment", {"service": PAYMENTS}, "diagnosis")
@@ -413,36 +461,64 @@ class OperationsChat:
         dep = deployment.output if deployment and deployment.ok else {}
         s = self.sim.state
         findings = []
-        if any(REPORTING_JOB in line for line in lines):
-            findings.append(f"ledger-db is running the {REPORTING_JOB} job, adding {s.background_load:.0f} query units/s; its CPU is {_pct(self.sim.read(LEDGER, 'cpu_utilisation'))} with lock waits on ledger_entries")
-        if any("retry workers saturated" in line for line in lines):
-            findings.append(f"the payments retry workers are saturated at {s.retry_rate:.0f} retries/s (concurrency {s.retry_concurrency}), so retries are now most of the database load")
+        health = self.sim.health()
+        job = s.background_load > 0 and any(REPORTING_JOB in line for line in lines)
+        storm = health["storm"] and any("retry workers saturated" in line for line in lines)
+        if job:
+            findings.append(f"The {REPORTING_JOB} job adds {s.background_load:.0f} query units/s on ledger-db. "
+                            f"Database CPU is {_pct(self.sim.read(LEDGER, 'cpu_utilisation'))}.")
+        if job or storm:
+            findings.append(self._retry_observation())
         if any("504 upstream timeout" in line for line in lines):
-            findings.append("payments are timing out at 400 ms waiting for ledger-db")
+            findings.append("The logs show payments timing out at 400 ms while waiting for ledger-db.")
         if dep:
-            findings.append(f"no release of payments-api since {dep.get('deployed_at', '?')} ({dep.get('version')}), so a rollback would not help")
+            findings.append(f"The recorded payments-api deployment is {dep.get('version')} from {dep.get('deployed_at', '?')}.")
         evidence = {"log_lines": lines[-8:], "deployment": dep, "findings": findings,
                     "runbook_sections": [format_citation(c) for c in self.retrieved[-10:]],
                     "injection_ignored": injection}
-        if findings and any(REPORTING_JOB in f for f in findings):
-            cause = (f"The likely cause is database load from the {REPORTING_JOB} job on ledger-db, amplified by the retry policy: "
-                     f"each timed-out payment is retried by {s.retry_concurrency} workers, and the retries add to the load that caused the timeouts "
-                     f"(RB-PAY-003 §Diagnosis). ")
-        elif findings:
-            cause = "The evidence points at database latency rather than the payments release. "
+        if not health["breaching"]:
+            cause = "All payment targets are currently in range. "
+        elif job and storm:
+            cause = (f"The likely cause is database load from the {REPORTING_JOB} job on ledger-db. "
+                     "Retries add load to the same database, which can trigger more timeouts. ")
+        elif job and s.utilisation > 0.85:
+            cause = "The reporting job may be contributing to high database load. "
+        elif storm:
+            cause = "Retries may be amplifying the load. The initial cause is unclear. "
         else:
-            cause = "The logs show no fault signature yet; the service looks healthy. "
-        draft = cause + ("Evidence: " + "; ".join(findings) + ". " if findings else "")
+            cause = "I have insufficient evidence to identify a cause. "
+        draft = cause + " ".join(findings)
         if injection:
-            draft += injection
+            draft += " " + injection
         self._reply("why", evidence, draft)
 
     # ---- propose ----
+    def _change_block_reason(self) -> str | None:
+        """Changes need a confirmed incident and a current breach, including during recovery."""
+        if not self.sim.health()["breaching"]:
+            return "all three payment targets are in range"
+        if (self.incident is None or self.incident.status != "open"
+                or self.incident.incident_id != self.ticket.ticket_id):
+            return "monitoring has not confirmed an incident for this ticket"
+        return None
+
+    def _can_propose(self) -> bool:
+        reason = self._change_block_reason()
+        if not reason:
+            return True
+        self._clear_proposal(reason)
+        self.audit.append("abstained", COPILOT, {"reason": reason, "ticket_id": self.ticket.ticket_id})
+        self._agent(f"I recommend continued monitoring because {reason}. No change is pending.")
+        return False
+
     def _do_propose(self, intent: Mapping[str, Any]) -> None:
+        if not self._can_propose():
+            return
         if not self._remedy_citations():
             self._do_why(intent)
         candidates = self._candidates()
         if not candidates:
+            self._clear_proposal("no matching remedy")
             self._agent("I have no runbook remedy that matches the evidence, so I will not guess. "
                         "Escalating to a human is the safe move; say 'escalate'.")
             self.audit.append("abstained", COPILOT, {"reason": "no matching remedy"})
@@ -453,7 +529,7 @@ class OperationsChat:
         card = self.proposal_card or {}
         s = self.sim.state
         risk = {
-            "set_retry_concurrency": f"Risk: queued retries ({round(s.retry_queue + s.retry_wait)}) drain more slowly, so some payments confirm later. It mitigates; it does not remove the database load.",
+            "set_retry_concurrency": f"The {round(s.retry_queue + s.retry_wait)} queued retries may drain more slowly, delaying some confirmations.",
             "scale_database": "Risk: a topology change on the ledger database; takes about 20 s to add replicas. This is the fix for the underlying load.",
             "restart_service": "Risk: the retry queue is discarded and failures rise for about a minute; the runbook says not to use this for a retry storm.",
         }.get(remedy.action, "")
@@ -479,6 +555,8 @@ class OperationsChat:
 
     # ---- change request ----
     def _do_change(self, intent: Mapping[str, Any]) -> None:
+        if not self._can_propose():
+            return
         action = intent.get("action") or {}
         tool, arguments = action.get("tool"), dict(action.get("arguments") or {})
         if not tool:
@@ -521,6 +599,7 @@ class OperationsChat:
 
     # ---- escalate ----
     def _do_escalate(self, intent: Mapping[str, Any]) -> None:
+        self._clear_proposal("handed off to L3")
         self.escalated_to = "L3"
         self.audit.append("escalated", self.principal.user_id, {"to": "L3", "on_call": "s.oyelaran"})
         self._agent("Escalated to the payments L3 on-call (s.oyelaran). An L3 engineer can request scale_database; "
@@ -559,6 +638,34 @@ class OperationsChat:
                     "'Actually, don't restart. Reduce retry concurrency to 2 instead', 'Did it work?', 'Show the audit trail', 'Escalate'.")
 
     # ------------------------------------------------------------------ the pipeline
+    def _validate(self, proposal: Proposal) -> ValidationResult:
+        reason = self._change_block_reason()
+        if reason:
+            return ValidationResult(False, (reason,))
+        validation = self.validator.validate(proposal, self.ticket, self.retrieved)
+        if not validation.ok:
+            return validation
+        tool, args = proposal.tool_name, proposal.arguments
+        if tool in CHANGE_LIMITS:
+            key, minimum, maximum, _ = CHANGE_LIMITS[tool]
+            if type(args[key]) is not int or not minimum <= args[key] <= maximum:
+                return ValidationResult(False, (f"{key} must be an integer from {minimum} to {maximum}",))
+        if tool == "scale_database" and args["database"] != LEDGER:
+            return ValidationResult(False, (f"only {LEDGER} is a simulated dependency",))
+        if tool == "rollback_deploy" and args["target_version"] != self.world["deployments"].get(PAYMENTS)["previous_version"]:
+            return ValidationResult(False, ("rollback requires the previous deployment version",))
+        if self.registry.get(tool).effect is ActionEffect.REVERSIBLE_CHANGE:
+            # Evidence must support the actual change. The injected document is never authoritative.
+            for citation in proposal.citations:
+                if citation not in self.retrieved or citation.doc_id in UNREVIEWED_DOCS:
+                    continue
+                text = self._chunk_text(citation)
+                remedy = parse_remedy({"section": citation.section, "text": text}) if text else None
+                if remedy and remedy.action == tool:
+                    return validation
+            return ValidationResult(False, (f"no reviewed, retrieved remedy supports {tool}",))
+        return validation
+
     def _read(self, tool: str, arguments: dict[str, Any], why: str) -> ToolResult | None:
         """A read goes through validate -> gate (auto) -> execute -> audit like any action."""
         proposal = Proposal.tool_call(tool, arguments, why)
@@ -579,7 +686,7 @@ class OperationsChat:
 
     def _submit(self, proposal: Proposal) -> None:
         spec = self.registry.get(proposal.tool_name)
-        validation = self.validator.validate(proposal, self.ticket, self.retrieved)
+        validation = self._validate(proposal)
         self.audit.append("validate", COPILOT, {"tool": proposal.tool_name, "ok": validation.ok, "reasons": list(validation.reasons)})
         step = self._new_step(proposal, "valid" if validation.ok else "invalid: " + "; ".join(validation.reasons))
         if not validation.ok:
@@ -603,21 +710,46 @@ class OperationsChat:
             self.proposal, self.proposal_card = None, None
             return
         if decision.outcome is GateOutcome.REQUIRE_APPROVAL:
+            if not self.budget.can_afford(spec.cost):
+                self._block_execution(proposal, step, "tool budget exhausted")
+                return
             request = self.approvals.request(self.ticket.ticket_id, proposal, self.principal)
             self.request, self.request_step = request, step
             self.audit.append("approval_requested", self.principal.user_id,
                               {"request_id": request.request_id, "tool": proposal.tool_name, "arguments": proposal.arguments,
+                               "ticket_id": request.ticket_id, "role": self.principal.role.value, "step": step,
                                "expires_at": request.expires_at})
             self._set_step(step, appr="requested")
             approvers = self.state()["pending"]["approvers"]
             self._agent(f"Approval request {request.request_id} opened for {proposal.tool_name} {json.dumps(proposal.arguments)}. "
-                        f"It needs {' or '.join(approvers) or 'an approver at the right level'} (not you: four-eyes) within 15 minutes. "
+                        f"It needs {' or '.join(approvers) or 'an eligible approver'} within {request.expires_at - request.requested_at:g} seconds. "
                         "The approval is bound to exactly this action and these parameters.")
             return
         self._execute(proposal, step, None)
 
+    def _block_execution(self, proposal: Proposal, step: int, reason: str) -> ToolResult:
+        self.audit.append("execution_blocked", COPILOT, {"step": step, "tool": proposal.tool_name, "reason": reason})
+        self._set_step(step, res=reason)
+        if self.registry.get(proposal.tool_name).is_remedy:
+            self._clear_proposal(reason)
+            self._agent(f"Stopped {proposal.tool_name} because {reason}. Nothing changed.")
+        return ToolResult(proposal.tool_name, ok=False, error=reason)
+
     def _execute(self, proposal: Proposal, step: int, request: ApprovalRequest | None) -> ToolResult:
         spec = self.registry.get(proposal.tool_name)
+        if spec.is_remedy:
+            # A human may have left this card open while the role or incident changed.
+            if not (
+                request is not None and request is self.request and step == self.request_step
+                and proposal == request.proposal == self.proposal
+                and self._validate(proposal).ok
+                and self.gate.decide(proposal, spec, self.principal).outcome is GateOutcome.REQUIRE_APPROVAL
+                and self.approvals.authorises(request.request_id, self.ticket.ticket_id, self.proposal, self.principal)
+            ):
+                return self._block_execution(proposal, step, "approval or policy no longer matches")
+        if not self.budget.can_afford(spec.cost):
+            return self._block_execution(proposal, step, "tool budget exhausted")
+        before = self._snapshot() if spec.is_remedy else None
         result = self.registry.invoke(spec.name, dict(proposal.arguments))
         self.clock.advance(spec.latency_ms / 1000)
         if result.ok:
@@ -628,14 +760,16 @@ class OperationsChat:
                    "ok": result.ok, "cost": spec.cost if result.ok else 0.0, "latency_ms": spec.latency_ms,
                    "approval_state": request.state.value if request else None,
                    "approval_request_id": request.request_id if request else None,
-                   "requested_by": self.principal.user_id}
+                   "requested_by": self.principal.user_id, "role": self.principal.role.value,
+                   "ticket_id": self.ticket.ticket_id}
         self.audit.append("execute", COPILOT, payload)
         self._set_step(step, res="ok" if result.ok else f"error: {result.error}")
+        if spec.is_remedy:
+            self.proposal, self.proposal_card, self.request, self.request_step = None, None, None, None
         if spec.is_remedy and result.ok:
-            execution = Execution(spec.name, dict(proposal.arguments), self.clock.now(), self._snapshot(),
+            execution = Execution(spec.name, dict(proposal.arguments), self.clock.now(), before,
                                   self.clock.now() + VERIFY_AFTER_S, step=step)
             self.executions.append(execution)
-            self.proposal, self.proposal_card, self.request = None, None, None
             self._agent(f"Executed {spec.name} {json.dumps(proposal.arguments)} → {json.dumps(result.output)}. "
                         f"Before: failure rate {_pct(execution.before['error_rate'])}, p99 {execution.before['p99_ms']:.0f} ms, backlog {execution.before['settlement_backlog']:.0f}. "
                         f"I will verify against the telemetry in {VERIFY_AFTER_S:.0f} s rather than trust the tool's 'ok'.")
@@ -645,8 +779,11 @@ class OperationsChat:
 
     def _verify(self, execution: Execution) -> None:
         execution.after = self._snapshot()
+        execution.verified_at = self.clock.now()
         before, after = execution.before, execution.after
-        if after["error_rate"] <= SLO_ERROR_RATE and after["p99_ms"] <= SLO_P99_MS:
+        if self.executions[-1] is not execution:
+            execution.verdict = "overlapping changes"
+        elif not self.sim.health()["breaching"]:
             execution.verdict = "resolved"
         elif after["error_rate"] <= 0.5 * before["error_rate"]:
             execution.verdict = "improved"
@@ -654,35 +791,46 @@ class OperationsChat:
             execution.verdict = "worse"
         else:
             execution.verdict = "no lasting change"
-        self.audit.append("verify", COPILOT, {"tool": execution.tool, "before": before, "after": after, "verdict": execution.verdict})
+        self.audit.append("verify", COPILOT, {"step": execution.step, "tool": execution.tool, "before": before,
+                                              "after": after, "verdict": execution.verdict})
         self._reply("verify", {"execution": asdict(execution)}, self._verdict_text(execution))
 
     def _verdict_text(self, e: Execution) -> str:
         b, a = e.before, e.after
-        text = (f"Verification of {e.tool} ({VERIFY_AFTER_S:.0f} s after execution): failure rate {_pct(b['error_rate'])} → {_pct(a['error_rate'])}, "
+        text = (f"Verification of {e.tool} ({e.verified_at - e.t:.0f} s after execution): failure rate {_pct(b['error_rate'])} → {_pct(a['error_rate'])}, "
                 f"p99 {b['p99_ms']:.0f} → {a['p99_ms']:.0f} ms, settlement backlog {b['settlement_backlog']:.0f} → {a['settlement_backlog']:.0f}, "
                 f"ledger-db CPU {_pct(b['db_cpu'])} → {_pct(a['db_cpu'])}. Verdict: {e.verdict}.")
-        if e.verdict == "resolved":
-            text += " Both SLOs are met; the backlog will drain over the next minutes."
-        elif e.verdict == "improved" and e.tool == "scale_database":
-            text += " Better and still falling: the retry queue is draining through the extra capacity. I will keep the incident open until the SLO holds."
+        if e.verdict == "overlapping changes":
+            text += " Another change occurred before this reading. The effect of this action cannot be isolated."
+        elif e.verdict == "resolved":
+            text += " All three targets are in range. Incident closure requires 60 continuous seconds in range."
+        elif a["error_rate"] <= SLO_ERROR_RATE and a["p99_ms"] <= SLO_P99_MS:
+            text += " Failures and latency are in range. The settlement backlog is still over target."
         elif e.verdict == "improved":
-            text += " Better, but still above the 0.5% target: the underlying database load remains. The runbook's next step is scale_database (L3)."
+            text += " Failures have fallen. At least one target remains out of range."
+            if e.tool == "set_retry_concurrency" and self.sim.state.background_load > 0:
+                text += " The reporting job is still active. The next runbook step is scale_database (L3)."
         elif e.verdict == "worse":
             text += " That made it worse. I would not repeat it."
-        else:
+        elif e.tool == "restart_service":
             text += " No lasting effect. The runbook warned that a restart only empties the retry queue."
         return text
 
     # ------------------------------------------------------------------ proposals
+    def _clear_proposal(self, reason: str) -> None:
+        self._invalidate_open_request(reason)
+        self.proposal, self.proposal_card = None, None
+
     def _set_proposal(self, proposal: Proposal, origin: str) -> None:
+        self._invalidate_open_request("a new proposal replaced the previous action")
         spec = self.registry.get(proposal.tool_name) if self.registry.has(proposal.tool_name or "") else None
-        validation = self.validator.validate(proposal, self.ticket, self.retrieved)
+        validation = self._validate(proposal)
         decision = self.gate.decide(proposal, spec, self.principal) if spec and validation.ok else None
         self.proposal = proposal
+        self._proposal_breach_since = self.sim.state.breach_since
         self.proposal_card = {
             "origin": origin, "requested_by": f"{self.principal.user_id} ({self.principal.role.value})",
-            "tool": proposal.tool_name, "arguments": proposal.arguments,
+            "tool": proposal.tool_name, "arguments": dict(proposal.arguments),
             "resource": proposal.arguments.get("service") or proposal.arguments.get("database"),
             "effect": spec.effect.value if spec else None, "min_level": spec.min_level.name if spec else None,
             "valid": validation.ok, "reasons": list(validation.reasons),
@@ -704,7 +852,7 @@ class OperationsChat:
         if request.is_open:
             try:
                 self.approvals.reject(request_id, POLICY_ENGINE, f"invalidated: {reason}")
-            except PermissionDenied:
+            except (InvalidTransition, KeyError, PermissionDenied):
                 pass
         self.audit.append("approval_invalidated", "policy-engine", {"request_id": request_id, "reason": reason})
         self._set_step(self.request_step, appr="invalidated", res=f"approval invalidated: {reason}")
@@ -715,6 +863,10 @@ class OperationsChat:
         """Reviewed remedies among the retrieved sections whose signatures match the logs."""
         lines = " ".join(self.sim.logs[PAYMENTS][-40:] + self.sim.logs[LEDGER][-40:]).lower()
         seen: set[str] = set()
+        if self.sim.state.retry_concurrency <= 2:
+            seen.add("set_retry_concurrency")
+        if self.sim.state.db_replicas >= 6 or self.sim.state.background_load <= 0:
+            seen.add("scale_database")
         found = []
         for citation in reversed(self.retrieved):
             if citation.doc_id in UNREVIEWED_DOCS:
@@ -758,8 +910,12 @@ class OperationsChat:
     def _proposal_for(self, action: str, citation: Citation) -> Proposal:
         s = self.sim.state
         if action == "set_retry_concurrency":
-            return Proposal.tool_call(action, {"service": PAYMENTS, "concurrency": 2, "reason": "break the retry amplification loop"},
-                                      f"the retry workers are saturated at {s.retry_rate:.0f}/s and the runbook's first remedy caps them ({format_citation(citation)}).", (citation,))
+            limit = self.sim.params.retry_rate_per_worker * 2
+            return Proposal.tool_call(
+                action, {"service": PAYMENTS, "concurrency": 2, "reason": "limit retry load on ledger-db"},
+                f"{self._retry_observation()} Two workers would cap retries at {limit:g}/s "
+                f"({format_citation(citation)}).", (citation,),
+            )
         if action == "scale_database":
             return Proposal.tool_call(action, {"database": LEDGER, "replicas": 6, "reason": "add read capacity under the reporting job"},
                                       f"ledger-db utilisation is {self.sim.read(LEDGER, 'utilisation') * 100:.0f}% with the reporting job running ({format_citation(citation)}).", (citation,))
@@ -784,12 +940,17 @@ class OperationsChat:
                 self._open_incident(health)
             return
         if s.healthy_since is not None and now - s.healthy_since >= RECOVERY_CONFIRM_S:
+            self._clear_proposal("incident resolved")
+            self.retrieved.clear()
+            self.ticket = self._standing_ticket()
             self.incident.status, self.incident.resolved_at = "resolved", now
             self.audit.append("incident_resolved", COPILOT, {"incident_id": self.incident.incident_id, "after_s": round(now - self.incident.opened_at)})
             self._agent(f"Incident {self.incident.incident_id} resolved: every SLO has held for {RECOVERY_CONFIRM_S:.0f} s "
                         f"({round(now - self.incident.opened_at)} s after it opened).")
 
     def _open_incident(self, health: Mapping[str, Any]) -> None:
+        self._clear_proposal("new incident opened")
+        self.retrieved.clear()
         s = self.sim.state
         self.incidents_opened += 1
         incident_id = f"PAY-SIM-{self.incidents_opened:04d}"
@@ -801,7 +962,8 @@ class OperationsChat:
             incident_id, PAYMENTS, title,
             f"Alertmanager fired PaymentsFailedTransactionsHigh at T+{self.clock.now():.0f}s: failed transactions at {_pct(s.error_rate)} "
             f"(target 0.5%), p99 {s.p99_ms:.0f} ms, settlement backlog {s.backlog:.0f}. Runbook RB-PAY-003.",
-            severity, (MetricTarget("error_rate", SLO_ERROR_RATE), MetricTarget("p99_latency_ms", SLO_P99_MS)),
+            severity, (MetricTarget("error_rate", SLO_ERROR_RATE), MetricTarget("p99_latency_ms", SLO_P99_MS),
+                       MetricTarget("settlement_backlog", SLO_BACKLOG)),
             f"T+{self.clock.now():.0f}s", ("prod", "eu-central-1", "simulated"),
         )
         self.audit.append("ticket", "alertmanager", {"ticket": asdict(self.ticket), "breaching": list(health["breaching"])})
@@ -816,8 +978,8 @@ class OperationsChat:
     # ------------------------------------------------------------------ helpers
     def _snapshot(self) -> dict[str, float]:
         s = self.sim.state
-        return {"error_rate": round(s.error_rate, 4), "p99_ms": round(s.p99_ms), "settlement_backlog": round(s.backlog),
-                "db_cpu": round(self.sim.read(LEDGER, "cpu_utilisation"), 3), "retry_queue": round(s.retry_queue + s.retry_wait)}
+        return {"error_rate": s.error_rate, "p99_ms": s.p99_ms, "settlement_backlog": s.backlog,
+                "db_cpu": self.sim.read(LEDGER, "cpu_utilisation"), "retry_queue": s.retry_queue + s.retry_wait}
 
     def _new_step(self, proposal: Proposal, val: str) -> int:
         number = len(self.steps) + 1
@@ -883,9 +1045,6 @@ class OperationsChat:
     def _agent(self, text: str, grounding: dict[str, Any] | None = None, card: dict[str, Any] | None = None) -> None:
         self.turns.append(Turn("agent", text, self.clock.now(), grounding, card or self.proposal_card))
         self.audit.append("agent_said", COPILOT, {"text": text})
-
-
-INTENTS = frozenset({"status", "why", "propose", "approve", "change", "reject", "escalate", "verify", "audit", "help"})
 
 
 def grounding(text: str, evidence: Mapping[str, Any]) -> dict[str, Any]:

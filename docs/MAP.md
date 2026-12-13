@@ -1,5 +1,7 @@
 # Map of incident_copilot
 
+> Historical working notes from November 2026. For the current application use the [release guide](RELEASE.md), [architecture](ARCHITECTURE.md) and [demo](DEMO.md). Older model access instructions and results are retired.
+
 ## What this is
 
 `incident_copilot` is a simulated AI copilot for a bank's IT-operations team: given an incident ticket it reads metrics, logs and runbooks, proposes one step at a time, executes reads on its own, asks a human to approve reversible changes and raises a change request for irreversible ones. Every proposal is validated against the tool contract and the retrieved runbook sections, gated on the tool's declared effect and the operator's support level, and written to a hash-chained, redacted audit trail. It is Python 3.11+ standard library only, with no network and no wall clock, so every run, cost figure and latency figure is reproducible.

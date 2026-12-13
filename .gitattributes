@@ -1,0 +1,18 @@
+# The study fingerprints file bytes. Check out its text inputs with LF everywhere.
+*.py text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.csv text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.in text eol=lf
+*.cjs text eol=lf
+*.pdf binary
+*.png binary
+
+# Keep prior interview work in Git history and out of distributable source archives.
+INTERVIEW_HANDOVER.md export-ignore
+INTERVIEW_PREP.md export-ignore
+OVERNIGHT.md export-ignore
+docs/INTERVIEW.md export-ignore
+docs/screenshots export-ignore

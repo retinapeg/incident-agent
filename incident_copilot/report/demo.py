@@ -55,7 +55,7 @@ GOOD, SERIOUS, CRITICAL = "good", "serious", "critical"
 NEUTRAL, SKIP, UNREACHED = "neutral", "skip", "unreached"
 READS, STEP, STOP = "reads", "step", "stop"
 
-AUDIT_PAYLOAD_CHARS = 120
+AUDIT_PAYLOAD_CHARS = 320  # Include the decision, authority and expiry on approval records.
 DIGEST_CHARS = 64  # a SHA-256 hex digest, as AuditTrail writes every hash
 ARG_VALUE_CHARS = 48
 DETAIL_CHARS = 90

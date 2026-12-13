@@ -1,5 +1,7 @@
 # Interview guide: incident_copilot
 
+> Historical working notes from November 2026. For the current application use the [release guide](RELEASE.md), [architecture](ARCHITECTURE.md) and [demo](DEMO.md). Older model access instructions and results are retired.
+
 Each topic lists the files, functions and tests to have open, three to six talking points, and one likely follow-up with a one-paragraph answer. Paths are relative to the repository root; test ids are `tests/test_<module>.py::<Class>::<method>`. The numbers come from `python3 -m incident_copilot evals` and `python3 -m unittest discover -q` on the current tree.
 
 ## 1. The agent loop

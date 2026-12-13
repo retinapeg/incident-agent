@@ -19,6 +19,7 @@ from incident_copilot.core.models import (
     Principal,
     Proposal,
     Role,
+    SupportLevel,
     ToolSpec,
 )
 
@@ -61,8 +62,12 @@ class RiskGate:
                 GateOutcome.DENY, spec.effect, reason, required_level=spec.min_level
             )
         outcome = EFFECT_OUTCOMES[spec.effect]
-        approver = Role.CHANGE_APPROVER if outcome is GateOutcome.REQUIRE_APPROVAL else None
+        approver = None
+        if outcome is GateOutcome.REQUIRE_APPROVAL:
+            approver = Role.L3_SRE if spec.min_level is SupportLevel.L3 else Role.CHANGE_APPROVER
         reason = EFFECT_REASONS[outcome].format(tool=tool)
+        if approver is Role.L3_SRE:
+            reason = f"{tool} is a reversible change and needs an independent L3 approver."
         return GateDecision(outcome, spec.effect, reason, approver_role=approver)
 
 

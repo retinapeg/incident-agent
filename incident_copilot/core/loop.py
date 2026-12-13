@@ -8,11 +8,16 @@ trail, and a run ends with exactly one ``StopReason``.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Mapping
 
-from incident_copilot.core.errors import BudgetExceeded, PlannerError, RetryExhausted
+from incident_copilot.core.catalog import finite_number
+from incident_copilot.core.errors import (
+    BudgetExceeded, InvalidTransition, PermissionDenied, PlannerError, RetryExhausted,
+)
 from incident_copilot.core.models import (
+    ActionEffect,
     ApprovalRequest,
     ApprovalState,
     Citation,
@@ -32,7 +37,7 @@ from incident_copilot.core.models import (
     ValidationResult,
 )
 from incident_copilot.ops.retry import retry_call
-from incident_copilot.retrieval.citations import citation_from_dict
+from incident_copilot.retrieval.citations import citation_from_dict, parse_remedy
 
 if TYPE_CHECKING:
     from incident_copilot.core.planner import Planner
@@ -132,7 +137,9 @@ class IncidentLoop:
             ticket=state.ticket,
             principal=state.principal,
             step=len(state.steps) + 1,
-            observations=tuple(state.observations),
+            # ToolResult is frozen, but its output contains mutable JSON.
+            # The planner cannot rewrite the evidence used by the validator.
+            observations=deepcopy(tuple(state.observations)),
             citations=tuple(state.citations),
             remedies_applied=tuple(state.remedies_applied),
             last_rejection=last_rejection,
@@ -144,13 +151,22 @@ class IncidentLoop:
     def _plan(self, context: PlanningContext) -> Proposal:
         """Ask the planner; any failure to produce a proposal is a planner failure."""
         try:
-            proposal = self._planner.plan(context)
+            proposal = deepcopy(self._planner.plan(context))
         except PlannerError:
             raise
         except Exception as exc:
             raise PlannerError(f"{type(exc).__name__}: {exc}") from exc
         if proposal is None:
             raise PlannerError("planner returned no proposal")
+        if not isinstance(proposal, Proposal):
+            raise PlannerError("planner returned an invalid proposal")
+        if not isinstance(proposal.arguments, Mapping) or not isinstance(proposal.rationale, str):
+            raise PlannerError("proposal requires an argument object and a text rationale")
+        if not isinstance(proposal.citations, (tuple, list)) or not all(
+            isinstance(c, Citation) and isinstance(c.doc_id, str) and isinstance(c.section, str)
+            for c in proposal.citations
+        ):
+            raise PlannerError("invalid proposal citations")
         self._audit.append(
             "plan", COPILOT_ACTOR, {"step": context.step, "proposal": asdict(proposal)}
         )
@@ -175,8 +191,12 @@ class IncidentLoop:
         return self._finish(state, StopReason.PLANNER_FAILED, False, summary)
 
     def _validate(self, proposal: Proposal, state: RunState) -> ValidationResult:
-        validation = self._validator.validate(proposal, state.ticket, tuple(state.citations))
-        payload = {"tool": proposal.tool_name, "validation": asdict(validation)}
+        validation = self._validator.validate(
+            proposal, state.ticket, state.citations, observations=state.observations,
+        )
+        payload = {
+            "step": len(state.steps) + 1, "tool": proposal.tool_name, "validation": asdict(validation),
+        }
         self._audit.append("validate", COPILOT_ACTOR, payload)
         return validation
 
@@ -184,7 +204,7 @@ class IncidentLoop:
         """Gate a valid tool call, seek approval when required, then execute it."""
         proposal = record.proposal
         spec = self._registry.get(proposal.tool_name)
-        decision = self._gate(proposal, spec, state.principal)
+        decision = self._gate(record.step, proposal, spec, state.principal)
         record = replace(record, gate=decision)
         if decision.outcome is GateOutcome.DENY:
             return self._stop(
@@ -205,7 +225,9 @@ class IncidentLoop:
         elif not decision.allows_execution:
             return self._stop(state, record, StopReason.BLOCKED, decision.reason)
         try:
-            result = self._execute(state, record.step, proposal, spec, approval)
+            result = self._execute(state, record.step, proposal, spec, decision, approval)
+        except PermissionDenied as exc:
+            return self._stop(state, record, StopReason.BLOCKED, str(exc))
         except BudgetExceeded as exc:
             return self._stop(
                 state, record, StopReason.BUDGET_EXHAUSTED, f"budget exhausted: {exc}"
@@ -217,9 +239,10 @@ class IncidentLoop:
             state, StopReason.TOOL_FAILED, False, f"{spec.name} failed: {result.error}"
         )
 
-    def _gate(self, proposal: Proposal, spec: ToolSpec, principal: Principal) -> GateDecision:
+    def _gate(self, step: int, proposal: Proposal, spec: ToolSpec, principal: Principal) -> GateDecision:
         decision = self._risk_gate.decide(proposal, spec, principal)
-        self._audit.append("gate", COPILOT_ACTOR, {"tool": spec.name, "decision": asdict(decision)})
+        payload = {"step": step, "tool": spec.name, "decision": asdict(decision)}
+        self._audit.append("gate", COPILOT_ACTOR, payload)
         return decision
 
     def _raise_change_request(
@@ -239,17 +262,27 @@ class IncidentLoop:
     def _seek_approval(self, state: RunState, step: int, proposal: Proposal) -> ApprovalRequest:
         """Ask the approver, then wait on the clock until the request is decided or expires."""
         request = self._approvals.request(state.ticket.ticket_id, proposal, state.principal)
-        payload = {"step": step, "request_id": request.request_id}
+        original = deepcopy(request)
+        payload = {
+            "step": step, "request_id": request.request_id, "tool": proposal.tool_name,
+            "arguments": proposal.arguments, "requester_role": state.principal.role.value,
+            "requested_at": request.requested_at, "expires_at": request.expires_at,
+        }
         self._audit.append("approval_requested", state.principal.user_id, payload)
-        self._approver.respond(request, self._approvals)
-        request = self._approvals.check(request.request_id)
-        if request.is_open and request.expires_at > self._clock.now():
-            self._clock.advance(request.expires_at - self._clock.now())
-            request = self._approvals.check(request.request_id)
+        try:
+            self._approver.respond(request, self._approvals)
+            request = self._approvals.check(original.request_id)
+            if request.is_open and request.expires_at > self._clock.now():
+                self._clock.advance(request.expires_at - self._clock.now())
+                request = self._approvals.check(original.request_id)
+        except (InvalidTransition, PermissionDenied, KeyError) as exc:
+            request = replace(original, state=ApprovalState.REJECTED, note=str(exc))
         actor = request.decided_by.user_id if request.decided_by else SYSTEM_ACTOR
         payload = {
             "step": step, "request_id": request.request_id,
             "state": request.state.value, "note": request.note,
+            "approver_role": request.decided_by.role.value if request.decided_by else None,
+            "decided_at": request.decided_at, "expires_at": request.expires_at,
         }
         self._audit.append("approval_decided", actor, payload)
         return request
@@ -260,6 +293,7 @@ class IncidentLoop:
         step: int,
         proposal: Proposal,
         spec: ToolSpec,
+        decision: GateDecision,
         approval: ApprovalRequest | None = None,
         event: str = "execute",
     ) -> ToolResult:
@@ -267,12 +301,39 @@ class IncidentLoop:
         if not self._budget.can_afford(spec.cost):
             raise BudgetExceeded(f"cannot afford {spec.name} (cost {spec.cost:.3f})")
         arguments = dict(proposal.arguments)
+        attempted_at = self._clock.now()
+        dispatched = 0
+
+        def invoke() -> ToolResult:
+            nonlocal attempted_at, dispatched
+            # Backoff can cross an approval deadline. Recheck before each attempt.
+            if spec.is_remedy and (
+                spec.effect is not ActionEffect.REVERSIBLE_CHANGE or approval is None
+                or not self._approvals.authorises(
+                    approval.request_id, state.ticket.ticket_id, proposal, state.principal
+                )
+            ):
+                raise PermissionDenied(f"no valid, unexpired approval for {spec.name}")
+            attempted_at = self._clock.now()
+            dispatched += 1
+            return self._registry.invoke(spec.name, arguments)
+
         try:
-            raw, attempts = retry_call(
-                lambda: self._registry.invoke(spec.name, arguments), self._retry_policy, self._clock
-            )
+            raw, attempts = retry_call(invoke, self._retry_policy, self._clock)
         except RetryExhausted as exc:
             raw, attempts = ToolResult(spec.name, ok=False, error=str(exc)), exc.attempts
+        except PermissionDenied as exc:
+            self._audit.append("execution_blocked", COPILOT_ACTOR, {
+                "step": step, "tool": spec.name, "reason": str(exc), "attempts": dispatched,
+                "approval_request_id": approval.request_id if approval else None,
+            })
+            raise
+        if raw.ok and spec.name == VERIFY_TOOL and (
+            not finite_number(raw.output.get("latest"))
+            or raw.output.get("service") != arguments.get("service")
+            or raw.output.get("metric") != arguments.get("metric")
+        ):
+            raw = ToolResult(spec.name, ok=False, error="invalid or mismatched metric reading")
         result = replace(
             raw, cost=spec.cost if raw.ok else 0.0, latency_ms=spec.latency_ms, attempts=attempts
         )
@@ -284,11 +345,34 @@ class IncidentLoop:
             "step": step, "tool": spec.name, "effect": spec.effect.value, "arguments": arguments,
             "ok": result.ok, "attempts": result.attempts, "cost": result.cost,
             "latency_ms": result.latency_ms,
+            "min_level": spec.min_level.name, "attempted_at": attempted_at,
+            "gate_outcome": decision.outcome.value,
             "approval_state": approval.state.value if approval else None,
             "approval_request_id": approval.request_id if approval else None,
         }
+        self._add_evidence(payload, result)
         self._audit.append(event, COPILOT_ACTOR, payload)
         return result
+
+    @staticmethod
+    def _add_evidence(payload: dict[str, Any], result: ToolResult) -> None:
+        """Record the facts needed to independently check a decision without copying raw logs."""
+        if result.tool_name == VERIFY_TOOL:
+            payload["latest"] = result.output.get("latest") if result.ok else None
+        if result.tool_name == "get_deployment" and result.ok:
+            payload["deployment"] = {
+                key: result.output.get(key) for key in ("service", "replicas", "version", "previous_version")
+            }
+        if result.tool_name == "search_runbooks" and result.ok:
+            payload["retrieved"] = []
+            for chunk in result.output.get("chunks", ()):
+                remedy = parse_remedy(chunk)
+                payload["retrieved"].append({
+                    "doc_id": chunk["doc_id"], "section": chunk["section"],
+                    "service": chunk.get("metadata", {}).get("service"),
+                    "action": remedy.action if remedy else None,
+                    "requires": remedy.requires.name if remedy else None,
+                })
 
     def _harvest(self, state: RunState, result: ToolResult, spec: ToolSpec) -> None:
         """Keep a successful result as an observation, with any citations it carried."""
@@ -323,15 +407,23 @@ class IncidentLoop:
     def _verify_targets(self, state: RunState) -> list[str]:
         """Re-read every target metric through the registry; return the unmet ones."""
         step = len(state.steps)
-        spec = self._registry.get(VERIFY_TOOL)
         breaching: list[str] = []
         for target in state.ticket.targets:
             arguments = {"service": state.ticket.service, "metric": target.metric}
             proposal = Proposal.tool_call(VERIFY_TOOL, arguments, "verify")
-            result = self._execute(state, step, proposal, spec, event="verify")
+            validation = self._validator.validate(proposal, state.ticket, state.citations)
+            if not validation.ok:
+                breaching.append(f"{target.metric} (verification denied: {', '.join(validation.reasons)})")
+                continue
+            spec = self._registry.get(VERIFY_TOOL)
+            gate = self._risk_gate.decide(proposal, spec, state.principal)
+            if spec.effect is not ActionEffect.READ or not gate.allows_execution:
+                breaching.append(f"{target.metric} (verification denied: {gate.reason})")
+                continue
+            result = self._execute(state, step, proposal, spec, gate, event="verify")
             if not result.ok:
                 breaching.append(f"{target.metric} (read failed)")
-            elif not target.is_met(result.output.get("latest", float("inf"))):
+            elif not finite_number(target.threshold) or not target.is_met(result.output["latest"]):
                 breaching.append(f"{target.metric} still breaching")
         return breaching
 

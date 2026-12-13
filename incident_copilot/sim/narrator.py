@@ -1,19 +1,19 @@
-"""Claude as the copilot's voice. It rewrites a grounded draft and helps read intent.
+"""Legacy narration contract exercised with offline test doubles.
 
-It never chooses an action, never sees the API key, and every call is bounded and
-logged by ``AnthropicClient``. If it fails, the controller uses its own draft.
+The release lab uses deterministic chat and supplies no narration client.
 """
 from __future__ import annotations
 
 import json
-import os
-from typing import Any, Mapping
+from typing import Any, Mapping, Protocol
 
-from incident_copilot.anthropic_client import AnthropicClient
+from incident_copilot.core.errors import PlannerError
 
-CHAT_MODEL = os.environ.get("IA_CHAT_MODEL", "claude-haiku-5-5")
-NARRATE_MAX_TOKENS = 350
-CLASSIFY_MAX_TOKENS = 120
+
+class Completion(Protocol):
+    def complete(self, system: str, user: str, json_only: bool = True) -> str: ...
+
+
 INTENTS = ("status", "why", "propose", "approve", "change", "reject", "escalate", "verify", "audit", "help")
 TOOLS = {
     "set_retry_concurrency": {"service": "payments-api", "concurrency": 2},
@@ -44,8 +44,10 @@ CLASSIFY_SYSTEM = (
 
 
 class ClaudeNarrator:
-    def __init__(self, client: AnthropicClient | None = None, model: str = CHAT_MODEL) -> None:
-        self.client = client or AnthropicClient(model=model, max_tokens=NARRATE_MAX_TOKENS)
+    def __init__(self, client: Completion | None = None) -> None:
+        if client is None:
+            raise PlannerError("no provider narration client is configured")
+        self.client = client
 
     def narrate(self, intent: str, evidence: Mapping[str, Any], draft: str) -> str | None:
         user = "EVIDENCE:\n" + json.dumps(evidence, default=str)[:6000] + "\n\nDRAFT:\n" + draft
@@ -58,11 +60,16 @@ class ClaudeNarrator:
             data = json.loads(reply)
         except ValueError:
             return None
+        if not isinstance(data, dict):
+            return None
         intent = data.get("intent")
         if intent not in INTENTS:
             return None
         action = data.get("action")
-        if isinstance(action, dict) and action.get("tool") in TOOLS:
-            arguments = {**TOOLS[action["tool"]], **{k: v for k, v in (action.get("arguments") or {}).items() if k in TOOLS[action["tool"]]}}
+        if isinstance(action, dict) and isinstance(action.get("tool"), str) and action["tool"] in TOOLS:
+            args = action.get("arguments", {})
+            if not isinstance(args, dict):
+                return None
+            arguments = {**TOOLS[action["tool"]], **{k: v for k, v in args.items() if k in TOOLS[action["tool"]]}}
             return {"intent": "change", "action": {"tool": action["tool"], "arguments": arguments}}
         return {"intent": intent}

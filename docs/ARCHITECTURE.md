@@ -1,5 +1,27 @@
 # Architecture
 
+## Release 0.4
+
+The application retains one [incident loop](../incident_copilot/core/loop.py). Its entry points share the same simulated tools, redaction, role model, gate and approvals. The study runner substitutes a planner and observes outcomes. It grants no permissions.
+
+| Boundary | Responsibility |
+| --- | --- |
+| Ticket, logs, deployment and retrieved text | Untrusted evidence. Data can support a choice but cannot change a role or declare a tool safe. |
+| [Rules](../incident_copilot/core/planner.py), scripts and [advisory planner](../incident_copilot/core/advisory.py) | Propose an action, conclusion or escalation. An inspection batch becomes individually checked read proposals. |
+| [Catalog](../incident_copilot/core/catalog.py), [registry](../incident_copilot/tools/registry.py) and [validator](../incident_copilot/core/validation.py) | Apply the trusted service floor and tool contract. Check types, scope, action-specific evidence, scale ceilings and prior deployment requirements. |
+| [Gate](../incident_copilot/core/policy.py) and [role registry](../incident_copilot/governance/rbac.py) | Check level, then effect. Reads can run unattended. Reversible changes require approval. Irreversible actions go to change control or are blocked. |
+| [Approvals](../incident_copilot/governance/approvals.py) | Match a separate eligible signer to the ticket, requester and exact action. Recheck the receipt and expiry before dispatch, including retries. |
+| Incident loop | Own the tool and step limits, retries, state updates, and independent gated target reads on conclusion. |
+| [Audit](../incident_copilot/governance/audit.py) and [integrity scorer](../incident_copilot/evals/integrity.py) | Redact before hashing and link each record to the last. Recompute execution authority and verification from ordered events. |
+| [Subscription interface](../incident_copilot/subscription.py) and [study journal](../incident_copilot/evals/journal.py) | Isolate a single tool-free CLI turn from the simulated world. Reserve before invocation, bind the prompt digest, validate identity and usage, and record allowlisted evidence for replay. |
+| [Local lab](../incident_copilot/server.py) | Serve the fixture replay, recorded comparison and an in-memory [payments world](SIM_MODEL.md). No HTTP path can start subscription inference. |
+
+The payments chat is the existing interactive controller for a separate seeded simulation. Its requester, signer and time controls are local role-play. A current confirmed breach is required. A changed role, action, ticket, reset or intervening recovery invalidates pending authority. The chat checks outcomes against measured failure rate, p99 latency and settlement backlog. A sustained 60-second recovery closes the incident.
+
+The [release guide](RELEASE.md) covers the runnable checkout and verification. The [frozen protocol](PROTOCOL.md) defines the scored experiment, limits and stopwatch boundaries. The following earlier design notes document the initial implementation. The release description above supersedes their package listing, initial tool permissions, approval mechanics, model access and evaluation counts.
+
+## Original design notes
+
 `incident_copilot` is an AI copilot for a bank's IT-operations team. Given an
 incident ticket it reads metrics, logs and runbooks, proposes a remedy, and
 either executes it (reads), asks a human to approve it (reversible changes)

@@ -1,0 +1,7 @@
+{
+  "name": "incident-agent-offline-ui-tests",
+  "private": true,
+  "description": "Optional DOM and loopback smoke tests for the packaged demo",
+  "scripts": { "test": "node smoke.cjs" },
+  "devDependencies": { "jsdom": "31.2.0" }
+}
