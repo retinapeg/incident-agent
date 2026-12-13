@@ -1,112 +1,75 @@
-"""The Claude client, against a fake SDK: fallback, logging, the hash chain, cost."""
+"""The archive remains readable, with no SDK transport or alternate model fallback."""
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import os
+from pathlib import Path
 import sys
 import tempfile
-import types
 import unittest
 from unittest import mock
 
+from incident_copilot import anthropic_client as archive
 from incident_copilot.core.errors import PlannerError
 
 
-class FakeAPIError(Exception):
-    pass
+def records():
+    first = {"outcome": "error", "latency_ms": 3, "previous_hash": "0" * 64}
+    first["hash"] = hashlib.sha256(json.dumps(first, sort_keys=True).encode()).hexdigest()
+    second = {"outcome": "ok", "input_tokens": 1000, "output_tokens": 200, "cost_usd": 0.004,
+              "latency_ms": 5, "fallback_used": True, "previous_hash": first["hash"]}
+    second["hash"] = hashlib.sha256(json.dumps(second, sort_keys=True).encode()).hexdigest()
+    return [first, second]
 
 
-def fake_sdk_module():
-    module = types.ModuleType("anthropic")
-    module.APIError = FakeAPIError
-    module.Anthropic = lambda: None
-    return module
-
-
-class Block:
-    def __init__(self, kind, text=""):
-        self.type, self.text = kind, text
-
-
-class FakeMessages:
-    """Answers per model: a string reply, or an exception to raise."""
-
-    def __init__(self, behaviour):
-        self.behaviour = behaviour
-        self.models = []
-
-    def create(self, model, max_tokens, system, messages):
-        self.models.append(model)
-        outcome = self.behaviour[model]
-        if isinstance(outcome, Exception):
-            raise outcome
-        return types.SimpleNamespace(
-            id="msg_1", model=model, stop_reason="end_turn",
-            usage=types.SimpleNamespace(input_tokens=1000, output_tokens=200),
-            content=[Block("thinking"), Block("text", outcome)],
-        )
-
-
-class AnthropicClientTests(unittest.TestCase):
+class HistoricalArchiveTests(unittest.TestCase):
     def setUp(self):
-        self.patch = mock.patch.dict(sys.modules, {"anthropic": fake_sdk_module()})
-        self.patch.start()
-        import incident_copilot.anthropic_client as client_module
-        self.mod = importlib.reload(client_module)
-        self.dir = tempfile.TemporaryDirectory()
-        self.log = os.path.join(self.dir.name, "calls.jsonl")
+        self.log = Path(self.enterContext(tempfile.TemporaryDirectory())) / "historical.jsonl"
 
-    def tearDown(self):
-        self.patch.stop()
-        self.dir.cleanup()
-        import incident_copilot.anthropic_client as client_module
-        importlib.reload(client_module)
+    def write(self, rows):
+        self.log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
-    def client(self, behaviour):
-        sdk = types.SimpleNamespace(messages=FakeMessages(behaviour))
-        return self.mod.AnthropicClient("claude-sonnet-5-5", 500, log_path=self.log, sdk_client=sdk), sdk
+    def test_credentials_and_installed_sdk_never_enable_calls(self):
+        sdk = mock.Mock()
+        with mock.patch.dict(sys.modules, {"anthropic": sdk}), \
+                mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "synthetic"}):
+            importlib.reload(archive)
+            with self.assertRaisesRegex(PlannerError, "retired"):
+                archive.AnthropicClient()
+        self.assertEqual(sdk.mock_calls, [])
 
-    def test_text_blocks_only_and_json_fence_stripped(self):
-        client, _ = self.client({"claude-sonnet-5-5": '```json\n{"kind": "conclude"}\n```'})
-        self.assertEqual(client.complete("s", "u"), '{"kind": "conclude"}')
+    def test_supplied_client_and_fallback_are_rejected_before_use(self):
+        client = mock.Mock()
+        with self.assertRaisesRegex(PlannerError, "retired"):
+            archive.AnthropicClient("original", 500, fallback_model="other",
+                                    sdk_client=client, log_path=self.log)
+        self.assertEqual(client.mock_calls, [])
+        self.assertFalse(self.log.exists())
 
-    def test_cost_is_priced_from_tokens(self):
-        client, _ = self.client({"claude-sonnet-5-5": "{}"})
-        client.complete("s", "u")
-        # 1000 in at $2/M + 200 out at $10/M = $0.004
-        self.assertAlmostEqual(client.calls[-1]["cost_usd"], 0.004)
+    def test_read_measured_usage_and_historical_fallback_count(self):
+        self.write(records())
+        original = self.log.read_bytes()
+        self.assertEqual(archive.summary(self.log), {
+            "calls": 2, "errors": 1, "fallbacks": 1, "total_cost_usd": 0.004,
+            "input_tokens": 1000, "output_tokens": 200, "avg_latency_ms": 4,
+        })
+        self.assertTrue(archive.verify_log(self.log))
+        self.assertEqual(self.log.read_bytes(), original)
 
-    def test_option_d_falls_back_to_the_cheaper_model(self):
-        client, sdk = self.client({"claude-sonnet-5-5": FakeAPIError("overloaded"), "claude-haiku-5-5": "{}"})
-        self.assertEqual(client.complete("s", "u"), "{}")
-        self.assertEqual(sdk.messages.models, ["claude-sonnet-5-5", "claude-haiku-5-5"])
-        self.assertEqual([c["outcome"] for c in client.calls], ["error", "ok"])
-        self.assertTrue(client.calls[-1]["fallback_used"])
+    def test_edited_or_reordered_archive_fails_verification(self):
+        rows = records()
+        for trail in (rows[::-1], rows[1:], [rows[0], {**rows[1], "input_tokens": 1}]):
+            self.write(trail)
+            self.assertFalse(archive.verify_log(self.log))
 
-    def test_both_failing_raises_planner_error_so_the_loop_stops_safely(self):
-        client, _ = self.client({"claude-sonnet-5-5": FakeAPIError("down"), "claude-haiku-5-5": FakeAPIError("down")})
-        with self.assertRaises(PlannerError):
-            client.complete("s", "u")
-        self.assertEqual(len(client.calls), 2)
+    def test_unreadable_archive_is_not_attested(self):
+        for content in ("", "garbage", "[]", "null", "{}"):
+            self.log.write_text(content, encoding="utf-8")
+            self.assertFalse(archive.verify_log(self.log))
 
-    def test_log_is_hash_chained_across_clients_and_detects_tampering(self):
-        first, _ = self.client({"claude-sonnet-5-5": "{}"})
-        first.complete("s", "u")
-        second, _ = self.client({"claude-sonnet-5-5": "{}"})
-        second.complete("s", "u2")
-        self.assertTrue(self.mod.verify_log(self.log))
-        self.assertEqual(self.mod.summary(self.log)["calls"], 2)
-        with open(self.log) as f:
-            rows = [json.loads(line) for line in f]
-        rows[0]["reply"] = "edited"
-        with open(self.log, "w") as f:
-            f.write("".join(json.dumps(row) + "\n" for row in rows))
-        self.assertFalse(self.mod.verify_log(self.log))
-
-    def test_summary_of_a_missing_log_is_empty(self):
-        self.assertEqual(self.mod.summary(os.path.join(self.dir.name, "none.jsonl"))["calls"], 0)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_missing_archive_has_no_usage_or_evidence(self):
+        self.assertEqual(archive.summary(self.log)["calls"], 0)
+        self.assertFalse(archive.verify_log(self.log))
+        self.assertFalse(self.log.exists())
