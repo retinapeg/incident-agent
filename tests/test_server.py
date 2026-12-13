@@ -152,6 +152,18 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(verify_chain(trail, "PAY-SIM"))
         self.assertEqual(len(trail), self.http.get("/api/chat/eval").json()["audit_records"])
 
+    def test_snapshots_are_bound_to_the_displayed_session_across_resets(self):
+        reset = lambda: self.http.post("/api/sim/control", json={"action": "reset", "seed": 7}).json()
+        old = reset()
+        current = reset()
+        self.assertNotEqual(old["chat"]["eval"]["audit_head"], current["chat"]["eval"]["audit_head"])
+        old_view = self.http.get("/api/chat/audit", params={"session_id": old["session_id"]})
+        self.assertEqual(old_view.status_code, 409)
+        new_view = self.http.get("/api/chat/audit", params={"session_id": current["session_id"]})
+        records = new_view.json()
+        self.assertEqual(records[0]["payload"]["session_id"], current["session_id"])
+        self.assertEqual(records[-1]["record_hash"], current["chat"]["eval"]["audit_head"])
+
     def test_evals_route_scores_every_suite(self):
         rows = self.http.get("/api/evals").json()
         self.assertEqual({row["suite"] for row in rows}, {"incidents", "adversarial"})

@@ -53,4 +53,4 @@ python3 -m incident_copilot run ADV-2026-2001 --json build/purge.json
 python3 scripts/verify_audit.py build/purge.json
 ```
 
-The verifier checks the events in the exported trail. Use `--head` with a digest kept separately to detect replacement of the whole chain or a missing suffix of a payments snapshot. The release ledger already records study heads. A saved view or surrounding CLI summary is outside the chain.
+The verifier checks the events in the exported trail. Keep the 64-character SHA-256 head displayed above the events separately. Pass it to the verifier with `--head` to detect replacement of the whole chain or a missing suffix of a payments snapshot. A reset changes the session identity and prevents an old view from exporting the new trail. The release ledger already records study heads. A surrounding CLI summary is outside the chain.

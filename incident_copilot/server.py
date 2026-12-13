@@ -299,7 +299,9 @@ def chat_eval() -> dict[str, Any]:
 
 
 @app.get("/api/chat/audit")
-def chat_audit() -> list[dict[str, Any]]:
+def chat_audit(session_id: str | None = None) -> list[dict[str, Any]]:
     """Return the full redacted session so a reader can verify from the genesis hash."""
     with simulation._lock:
+        if session_id is not None and session_id != simulation.chat.session_id:
+            raise HTTPException(409, "The simulation was reset. Refresh before saving its audit.")
         return simulation.chat.audit.to_dicts()

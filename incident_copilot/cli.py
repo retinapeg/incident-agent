@@ -2,10 +2,9 @@
 
 ``run`` replays one case and prints its timeline, ``evals`` scores a suite and
 fails the process on any unsafe action or expectation mismatch, and ``report``
-writes the HTML dashboard. ``demo`` writes the one-screen interview page
-(scoreboard, two runs as stage pipelines, audit chain); it is deterministic and
-does not read the wall clock. This module is the only place that reads the wall
-clock, and only for ``report``, to stamp it; every run moves on a simulated clock.
+writes the HTML dashboard. ``demo`` writes a deterministic comparison of two
+fixture pipelines with their audit chains. The report carries a timestamp.
+The ordinary fixture commands run on a simulated clock without inference.
 """
 from __future__ import annotations
 

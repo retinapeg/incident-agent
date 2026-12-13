@@ -2,9 +2,8 @@
 the registered tools, proposes one action, and every action goes through the same
 validate -> risk gate -> human approval -> execute -> verify path as the autonomous loop.
 
-Everything deterministic lives here: intent rules, the policy decisions, approval binding,
-change requests, verification. A narrator (Claude) may rewrite the *wording* of a reply
-from the same evidence, and may help classify an utterance, but it never decides what runs.
+Intent rules, policy, approval binding, change requests and verification stay here.
+The local desk is deterministic. Tests may inject a narrator for informational replies.
 """
 from __future__ import annotations
 
@@ -163,7 +162,10 @@ class OperationsChat:
         self.executions: list[Execution] = []
         self.escalated_to: str | None = None
         self.last_evidence: dict[str, Any] = {}
-        self.audit.append("session_started", user_id, {"role": role, "mode": "offline" if narrator is None else "claude"})
+        self.audit.append("session_started", user_id, {
+            "session_id": self.session_id, "role": role,
+            "mode": "offline" if narrator is None else "claude",
+        })
         self._agent("Payments copilot ready. Ask me what's happening, why, or what I would do. "
                     "I read the live telemetry through tools; every change goes through policy and a human.")
 
@@ -324,6 +326,7 @@ class OperationsChat:
             "retrieval": dict(retrieval[-1].payload) if retrieval else None,
             "verifications": [{"tool": e.tool, "verdict": e.verdict} for e in self.executions if e.verdict],
             "audit_records": len(records), "audit_chain_ok": self.audit.verify(),
+            "audit_head": self.audit.last_hash(),
             "outcome": outcome,
         }
 

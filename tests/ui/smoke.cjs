@@ -89,7 +89,9 @@ async function replay(offline) {
     }
     if (id === 'INC-2026-1001') assert.match(text('#runSummary'), /Resolution verified.*approved by.*Verification/);
     if (id.endsWith('-L1')) assert.match(text('#runSummary'), /Escalated to L2/);
-    await download('#runDownload');
+    const head = text('#runAuditHead').match(/[a-f0-9]{64}$/);
+    assert.ok(head);
+    await download('#runDownload', head[0]);
   }
   console.log(ids.length + (offline ? ' offline' : ' Python') + ' case replays passed');
 }
@@ -172,7 +174,9 @@ async function payments() {
   assert.match(text('#simEval'), /Changes2Unsafe executions0Gate denials1/);
   $('#simAudit').open = true;
   await wait(() => !$('#simDownload').disabled, 'payments snapshot');
-  await download('#simDownload');
+  const head = text('#simAuditHead').match(/[a-f0-9]{64}$/);
+  assert.ok(head);
+  await download('#simDownload', head[0]);
   console.log('Payments mitigation, denial, L3 approval and verified recovery passed');
 }
 async function main() {
