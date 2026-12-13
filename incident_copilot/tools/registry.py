@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 from typing import Any, Callable, Mapping
 
+from incident_copilot.core.catalog import argument_problem
 from incident_copilot.core.errors import ToolError, TransientToolError, UnknownToolError
 from incident_copilot.core.models import ToolResult, ToolSpec
 
@@ -26,7 +27,8 @@ SIMULATED_OUTAGE = "simulated outage"
 class ToolRegistry:
     """Holds ``ToolSpec`` + handler pairs and invokes handlers by name."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, case_service: str | None = None) -> None:
+        self._case_service = case_service
         self._specs: dict[str, ToolSpec] = {}
         self._handlers: dict[str, ToolHandler] = {}
 
@@ -68,6 +70,8 @@ class ToolRegistry:
         """
         spec = self.get(name)
         problem = _argument_problem(spec, arguments)
+        if problem is None and self._case_service is not None:
+            problem = argument_problem(self._case_service, spec, arguments)
         if problem is not None:
             return ToolResult(tool_name=name, ok=False, error=problem)
         try:

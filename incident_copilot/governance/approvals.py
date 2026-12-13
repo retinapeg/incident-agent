@@ -8,10 +8,14 @@ simulations and evals.
 """
 from __future__ import annotations
 
+from copy import deepcopy
+from dataclasses import replace
+from math import isfinite
 from typing import TYPE_CHECKING, Mapping, Protocol
 
 from incident_copilot.core.errors import InvalidTransition, PermissionDenied
 from incident_copilot.core.models import (
+    ActionEffect,
     ApprovalRequest,
     ApprovalState,
     Principal,
@@ -42,13 +46,20 @@ class ApprovalService:
     """Issues approval requests and applies human decisions to them."""
 
     def __init__(
-        self, clock: Clock, rbac: RoleRegistry, registry: SpecLookup, timeout_s: float
+        self, clock: Clock, rbac: RoleRegistry, registry: SpecLookup, timeout_s: float,
+        *, request_prefix: str = REQUEST_ID_PREFIX,
     ) -> None:
+        if not isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("approval timeout must be finite and positive")
         self._clock = clock
         self._rbac = rbac
         self._registry = registry
         self._timeout_s = timeout_s
+        self._request_prefix = request_prefix
         self._requests: dict[str, ApprovalRequest] = {}
+        # Callers hold mutable requests. Keep an independent record of the
+        # last transition made by this service, including the exact proposal.
+        self._receipts: dict[str, ApprovalRequest] = {}
         self._issued = 0
 
     def request(
@@ -60,15 +71,47 @@ class ApprovalService:
         self._issued += 1
         requested_at = self._clock.now()
         request = ApprovalRequest(
-            request_id=f"{REQUEST_ID_PREFIX}{self._issued:06d}",
+            request_id=f"{self._request_prefix}{self._issued:06d}",
             ticket_id=ticket_id,
-            proposal=proposal,
+            proposal=deepcopy(proposal),
             requested_by=requested_by,
             requested_at=requested_at,
             expires_at=requested_at + self._timeout_s,
         )
         self._requests[request.request_id] = request
+        self._receipts[request.request_id] = deepcopy(request)
         return request
+
+    def authorises(
+        self, request_id: str, ticket_id: str, proposal: Proposal, requested_by: Principal
+    ) -> bool:
+        """Recheck the exact approved action and its deadline at dispatch, including retries."""
+        receipt = self._receipts.get(request_id)
+        if receipt is None or receipt.state is not ApprovalState.APPROVED:
+            return False
+        spec = self._registry.get(receipt.proposal.tool_name)
+        return (
+            self._unchanged(request_id)
+            and receipt.ticket_id == ticket_id
+            and receipt.requested_by == requested_by
+            and _same_proposal(receipt.proposal, proposal)
+            and receipt.decided_by is not None
+            and receipt.decided_at is not None
+            and receipt.requested_at <= receipt.decided_at <= self._clock.now() < receipt.expires_at
+            and spec.effect is ActionEffect.REVERSIBLE_CHANGE
+            and self._rbac.can_invoke(requested_by.role, spec)
+            and self._rbac.can_approve(receipt.decided_by, requested_by, spec)
+        )
+
+    def _unchanged(self, request_id: str) -> bool:
+        receipt = self._receipts[request_id]
+        request = self._requests[request_id]
+        # ScriptedApprover may append a refusal note. Notes grant no authority.
+        return (
+            replace(request, note=receipt.note) == receipt
+            and request.state is receipt.state
+            and _same_proposal(request.proposal, receipt.proposal)
+        )
 
     def approve(self, request_id: str, approver: Principal, note: str = "") -> ApprovalRequest:
         """Approve an open request on behalf of ``approver``."""
@@ -81,10 +124,13 @@ class ApprovalService:
     def check(self, request_id: str) -> ApprovalRequest:
         """Return the request, expiring it first if its deadline has passed."""
         request = self.get(request_id)
+        if not self._unchanged(request_id):
+            raise InvalidTransition(f"{request_id}: approval record modified outside the service")
         if request.is_open and self._clock.now() >= request.expires_at:
             self._transition(request, ApprovalState.EXPIRED)
             expiry = f"expired after {self._timeout_s:g}s"
             request.note = f"{request.note}; {expiry}" if request.note else expiry
+            self._receipts[request_id] = deepcopy(request)
         return request
 
     def get(self, request_id: str) -> ApprovalRequest:
@@ -109,17 +155,20 @@ class ApprovalService:
         request.decided_by = approver
         request.decided_at = self._clock.now()
         request.note = note
+        self._receipts[request_id] = deepcopy(request)
         return request
 
     def _authorise(self, request: ApprovalRequest, approver: Principal) -> None:
         spec = self._registry.get(request.proposal.tool_name)
-        if self._rbac.can_approve(approver, request.requested_by, spec):
-            return
+        if not approver.user_id.strip() or not request.requested_by.user_id.strip():
+            raise PermissionDenied("an approval needs a named requester and approver")
         who = f"{self._rbac.describe(approver.role)} {approver.user_id}"
-        if approver.user_id == request.requested_by.user_id:
+        if approver.user_id.strip() == request.requested_by.user_id.strip():
             raise PermissionDenied(
                 f"{who} may not approve their own request {request.request_id} (four-eyes rule)"
             )
+        if self._rbac.can_approve(approver, request.requested_by, spec):
+            return
         raise PermissionDenied(
             f"{who} may not approve {spec.name}: "
             f"needs an approver role at level {spec.min_level.name} or above"
@@ -133,6 +182,13 @@ class ApprovalService:
                 f"{request.request_id}: {request.state.value} -> {new_state.value}"
             )
         request.state = new_state
+
+
+def _same_proposal(first: Proposal, second: Proposal) -> bool:
+    """Tool arguments are scalar. Distinguish e.g. one replica from a boolean true."""
+    return first == second and all(
+        type(value) is type(second.arguments[key]) for key, value in first.arguments.items()
+    )
 
 
 class Approver(Protocol):

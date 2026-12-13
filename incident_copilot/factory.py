@@ -8,9 +8,10 @@ the rest of the wiring exactly as production would have it.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Collection, Mapping
 
+from incident_copilot.core.catalog import service_policy
 from incident_copilot.core.loop import IncidentLoop
 from incident_copilot.core.models import RunResult
 from incident_copilot.core.planner import (
@@ -66,6 +67,7 @@ class World:
     change_requests: ChangeRequestService
     index: BM25Index
     library: RunbookLibrary
+    ticket_service: str
 
 
 def build_world(
@@ -84,6 +86,7 @@ def build_world(
     index = BM25Index()
     index.add(_load_chunks(spec, config))
     return World(
+        ticket_service=ticket_service,
         clock=clock,
         metrics=metrics,
         logs=logs,
@@ -120,7 +123,8 @@ def _load_chunks(spec: Mapping[str, Any], config: CopilotConfig) -> list[Chunk]:
 
 def build_registry(world: World, flaky: Mapping[str, int]) -> ToolRegistry:
     """Register all nine tools over ``world``; handlers named in ``flaky`` fail that often first."""
-    registry = ToolRegistry()
+    registry = ToolRegistry(case_service=world.ticket_service)
+    policy = service_policy(world.ticket_service)
     pairs: list[tuple[Any, ToolHandler]] = [
         make_search_runbooks_tool(world.library),
         make_get_metrics_tool(world.metrics),
@@ -129,6 +133,9 @@ def build_registry(world: World, flaky: Mapping[str, int]) -> ToolRegistry:
         *make_remediation_tools(world.remediation),
     ]
     for spec, handler in pairs:
+        # The risk gate and approval service both use this same, case-bound spec.
+        if spec.is_remedy and policy is not None:
+            spec = replace(spec, min_level=max(spec.min_level, policy.min_level))
         if spec.name in flaky:
             handler = FlakyWrapper(handler, int(flaky[spec.name]))
         registry.register(spec, handler)
@@ -181,7 +188,7 @@ def build_loop(
     loop = IncidentLoop(
         planner=planner,
         registry=registry,
-        validator=ProposalValidator(registry, config.allowed_tools),
+        validator=ProposalValidator(registry, config.allowed_tools, case_service=world.ticket_service),
         gate=RiskGate(rbac),
         approvals=ApprovalService(clock, rbac, registry, config.approval_timeout_s),
         approver=approver,
