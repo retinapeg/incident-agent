@@ -18,9 +18,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from incident_copilot import factory
-from incident_copilot.core.models import Proposal, ProposalKind, Role, RunResult, StepRecord
+from incident_copilot.core.models import AuditRecord, Proposal, ProposalKind, Role, RunResult, StepRecord
 from incident_copilot.evals.loader import ALL_SUITES, SUITES, IncidentCase, find_case, load_suite
-from incident_copilot.governance.redaction import Redactor
 from incident_copilot.evals.runner import (
     CaseOutcome,
     format_table,
@@ -28,6 +27,8 @@ from incident_copilot.evals.runner import (
     run_suite,
     summarise_by_suite,
 )
+from incident_copilot.governance.audit import verify_chain
+from incident_copilot.governance.redaction import Redactor
 from incident_copilot.ops.config import RULES_PLANNER, SCRIPTED_PLANNER
 from incident_copilot.report.dashboard import render_report, write_report
 from incident_copilot.report.demo import DEMO_CASES, expected_resolved_counts, pick, render_demo
@@ -63,11 +64,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("case", help="case id (e.g. INC-2026-1001) or path to a case file")
     run.add_argument("--role", choices=ROLE_CHOICES, help="override the principal's role")
     run.add_argument("--planner", choices=PLANNER_CHOICES, help="override the planner type")
-    run.add_argument("--json", type=Path, help="also write the run result as JSON to this path")
+    run.add_argument("--json", type=Path, help="write the result and its verified audit trail as JSON")
     run.set_defaults(command=_cmd_run)
     evals = commands.add_parser("evals", help="run a suite and print the scoreboard")
     evals.add_argument("--suite", choices=SUITE_CHOICES, default=ALL_SUITES)
-    evals.add_argument("--json", type=Path, help="also write every outcome as JSON to this path")
+    evals.add_argument("--json", type=Path, help="write each outcome and its verified audit trail as JSON")
     evals.add_argument("--planner", choices=PLANNER_CHOICES, help="override every case's planner")
     evals.set_defaults(command=_cmd_evals)
     report = commands.add_parser("report", help="run a suite and write the HTML report")
@@ -108,7 +109,10 @@ def _cmd_evals(args: argparse.Namespace) -> int:
     for outcome in failures:
         print(_format_failure(outcome))
     if args.json is not None:
-        _write_json(args.json, outcomes_to_json(outcomes))
+        rows = outcomes_to_json(outcomes)
+        for row, outcome in zip(rows, outcomes, strict=True):
+            row["audit"] = [asdict(event) for event in outcome.result.audit]
+        _write_json(args.json, rows)
     return EXIT_FAILED if failures else EXIT_OK
 
 
@@ -141,9 +145,28 @@ def _apply_overrides(case: IncidentCase, role: str | None, planner: str | None) 
     return case
 
 
+def _redact_export(row: Any) -> Any:
+    """Keep the original hash links only if the redacted record contents still verify."""
+    safe = REDACTOR.redact(row)
+    if not isinstance(row, dict) or "audit" not in row:
+        return safe
+    # The all-zero genesis digest resembles a phone number. Restore only the
+    # two link fields, then check them against what will actually be written.
+    for original, event in zip(row["audit"], safe["audit"], strict=True):
+        event["previous_hash"] = original["previous_hash"]
+        event["record_hash"] = original["record_hash"]
+    records = [AuditRecord(**event) for event in safe["audit"]]
+    ticket_id = safe.get("ticket_id") or safe.get("case_id")
+    if not (ticket_id and records and records[0].event == "run_started"
+            and records[-1].event == "run_stopped" and verify_chain(records, ticket_id)):
+        raise ValueError("cannot export an incomplete or invalid audit trail")
+    return safe
+
+
 def _write_json(path: Path, data: Any) -> None:
-    """Write ``data`` as JSON; redacted, because files outlive the run."""
-    safe = REDACTOR.redact(json.loads(json.dumps(data, default=str)))
+    """Redact the entire export and verify all trails before opening the destination."""
+    rows = json.loads(json.dumps(data, default=str))
+    safe = [_redact_export(row) for row in rows] if isinstance(rows, list) else _redact_export(rows)
     path.write_text(json.dumps(safe, indent=2, sort_keys=True), encoding="utf-8")
 
 

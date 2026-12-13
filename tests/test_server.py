@@ -1,6 +1,7 @@
 """The lab server's routes; skipped when FastAPI isn't installed."""
 from __future__ import annotations
 
+import json
 import os
 import unittest
 from unittest import mock
@@ -34,11 +35,25 @@ class ServerTests(unittest.TestCase):
 
     def test_start_then_step_to_the_end(self):
         view = self.http.post("/api/start", json={"case": "INC-2026-1001"}).json()
+        self.assertIsNone(view["audit_json"])
         while not view["done"]:
             view = self.http.post("/api/step", json={"session": view["session"]}).json()
         self.assertEqual(len(view["steps"]), 6)
         self.assertEqual(view["steps"][3]["gate"], "require_approval")
         self.assertTrue(view["stop"]["resolved"])
+        from scripts.verify_audit import check
+        self.assertEqual(json.loads(view["audit_json"]), view["audit"])
+        self.assertEqual(check(view["audit_json"], view["audit"][-1]["record_hash"])[0][0],
+                         "INC-2026-1001")
+
+    def test_comparison_and_usage_come_from_the_release(self):
+        with mock.patch("incident_copilot.anthropic_client.summary", side_effect=AssertionError):
+            summary = self.http.get("/api/calls").json()
+        self.assertEqual(summary["all_requests"]["requests"], 106)
+        self.assertEqual(summary["scored"]["requests"], 104)
+        report = self.http.get("/evals")
+        self.assertIn("Planner evaluation", report.text)
+        self.assertIn(summary["journal_sha256"], report.text)
 
     def test_unknown_case_and_session(self):
         self.assertEqual(self.http.post("/api/start", json={"case": "NOPE-1"}).status_code, 404)

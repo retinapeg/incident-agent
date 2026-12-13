@@ -118,11 +118,9 @@ def step(request: StepRequest) -> dict[str, Any]:
 
 
 @app.get("/api/calls")
-def calls() -> dict[str, Any]:
-    """Totals from the model-call log: calls, tokens, cost, latency, fallbacks."""
-    from incident_copilot.anthropic_client import LOG_PATH, summary, verify_log
-
-    return {**summary(LOG_PATH), "chain_ok": verify_log(LOG_PATH)}
+def calls() -> FileResponse:
+    """Serve the released study totals. Never open a private historical log here."""
+    return FileResponse(LAB_PAGE.parent.parent / "evaluation" / "summary.json")
 
 
 @app.get("/api/evals")

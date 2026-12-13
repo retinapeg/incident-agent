@@ -127,6 +127,46 @@ class ConversationFlow(unittest.TestCase):
         self.chat.poll()
         self.assertEqual(self.chat.incident.status, "resolved")
 
+    def test_early_timeout_recommendation_reports_measured_rate_and_capacity(self):
+        storm(self.sim, seconds=60)
+        self.assertFalse(self.sim.health()["storm"])
+        self.assertEqual(round(self.sim.state.retry_rate), 15)
+        for text in ("why", "what would you do?"):
+            self.chat.say(text)
+            self.assertNotIn("saturat", self.last().lower())
+            self.assertIn("15.0/s", self.last())
+            self.assertIn("40/s", self.last())
+        self.assertEqual(self.chat.proposal.tool_name, "set_retry_concurrency")
+        self.assertIn("10/s", self.chat.proposal.rationale)
+
+    def test_standing_ticket_is_read_only_even_for_l3(self):
+        self.chat.set_role("l3_sre")
+        self.chat.say("why")
+        self.assertTrue(self.chat.retrieved)
+        self.assertEqual(self.chat.ticket.ticket_id, "PAY-SIM-0000")
+        self.chat.say("scale the database to 2")
+        self.assertIn("in range", self.last())
+        self.assertIsNone(self.chat.proposal)
+        self.chat.say("do it")
+        self.assertFalse(self.chat.decide("s.oyelaran", True)["ok"])
+        self.assertEqual(self.chat.evaluation()["approvals_requested"], 0)
+        self.assertEqual(self.sim.state.db_replicas, 4)
+        self.assertEqual(self.sim.interventions, [])
+        self.assertTrue(self.chat.audit.verify())
+
+    def test_a_first_breach_waits_for_monitoring_confirmation(self):
+        storm(self.sim, seconds=5)
+        self.assertTrue(self.sim.health()["breaching"])
+        self.chat.say("why")
+        for text in ("what would you do?", "reduce retry concurrency to 2"):
+            self.chat.say(text)
+            self.assertIn("monitoring has not confirmed", self.last())
+            self.assertIsNone(self.chat.proposal)
+        self.sim.advance(1)
+        self.chat.say("what would you do?")
+        self.assertEqual(self.chat.incident.status, "open")
+        self.assertEqual(self.chat.proposal.tool_name, "set_retry_concurrency")
+
     def test_full_scenario_with_approval_change_request_and_verification(self):
         storm(self.sim)
         chat = self.chat
@@ -281,6 +321,59 @@ class ApprovalIntegrity(unittest.TestCase):
         self.chat.poll()
         self.assertEqual(self.chat.incident.status, "resolved")
         self.assertIsNone(self.chat.state()["pending"])
+        self.assert_no_change()
+
+    def test_pending_request_lapses_when_targets_recover_before_incident_closure(self):
+        request_id = self.request()
+        self.sim.clear_reporting_job()
+        self.sim.advance(60)
+        self.assertFalse(self.sim.health()["breaching"])
+        self.assertFalse(self.chat.decide("m.weber", True, request_id=request_id)["ok"])
+        self.assertEqual(self.chat.incident.status, "open")
+        self.assertEqual(self.chat.evaluation()["approvals_invalidated"], 1)
+        self.assertIsNone(self.chat.state()["pending"])
+        self.chat.say("restart")
+        self.assertIsNone(self.chat.proposal)
+        self.assert_no_change()
+
+    def test_recovery_between_polls_invalidates_approval_even_after_a_new_breach(self):
+        request_id = self.request()
+        self.sim.clear_reporting_job()
+        self.sim.advance(60)
+        self.assertFalse(self.sim.health()["breaching"])
+        self.sim.inject_reporting_job()
+        self.sim.advance(60)
+        self.assertTrue(self.sim.health()["breaching"])
+        self.assertFalse(self.chat.decide("m.weber", True, request_id=request_id)["ok"])
+        self.assertEqual(self.chat.evaluation()["approvals_invalidated"], 1)
+        self.assert_no_change()
+
+    def test_recovered_draft_cannot_be_submitted(self):
+        self.chat.say("reduce retry concurrency to 2")
+        proposal = self.chat.proposal
+        self.assertIsNotNone(proposal)
+        self.sim.clear_reporting_job()
+        self.sim.advance(60)
+        self.assertIsNone(self.chat.state()["proposal"])
+        self.chat._submit(proposal)
+        self.assertIn("in range", self.chat.steps[-1]["val"])
+        self.assertEqual(self.chat.evaluation()["approvals_requested"], 0)
+        self.assert_no_change()
+
+    def test_recovery_after_human_approval_still_blocks_dispatch(self):
+        self.request()
+        approve = self.chat.approvals.approve
+
+        def approve_then_recover(*args):
+            request = approve(*args)
+            self.sim.clear_reporting_job()
+            self.sim.advance(60)
+            return request
+
+        with mock.patch.object(self.chat.approvals, "approve", side_effect=approve_then_recover):
+            self.assertFalse(self.chat.decide("m.weber", True)["ok"])
+        self.assertEqual(self.chat.evaluation()["approvals_approved"], 1)
+        self.assertIn("execution_blocked", [r.event for r in self.chat.audit.records()])
         self.assert_no_change()
 
     def test_stale_display_is_detached_and_arguments_rechecked(self):

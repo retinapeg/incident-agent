@@ -157,6 +157,7 @@ class OperationsChat:
         self.retrieved: list[Citation] = []
         self.proposal: Proposal | None = None
         self.proposal_card: dict[str, Any] | None = None
+        self._proposal_breach_since: float | None = None
         self.request: ApprovalRequest | None = None
         self.request_step: int | None = None
         self.executions: list[Execution] = []
@@ -184,6 +185,12 @@ class OperationsChat:
         self._check_pending()
 
     def _check_pending(self) -> None:
+        if self.proposal is not None:
+            reason = self._change_block_reason()
+            if reason or self._proposal_breach_since != self.sim.state.breach_since:
+                # A recovery can occur between polls, even if the service is breaching again.
+                self._clear_proposal(reason or "a new breach replaced the original one")
+                return
         if self.request is not None and self.request.is_open:
             if (self.request.ticket_id != self.ticket.ticket_id
                     or self.request.requested_by != self.principal
@@ -431,6 +438,12 @@ class OperationsChat:
         self._reply("status", evidence, draft)
 
     # ---- why ----
+    def _retry_observation(self) -> str:
+        s = self.sim.state
+        capacity = self.sim.params.retry_rate_per_worker * s.retry_concurrency
+        return (f"The latest retry rate is {s.retry_rate:.1f}/s. "
+                f"The configured limit is {capacity:g}/s across {s.retry_concurrency} workers.")
+
     def _do_why(self, intent: Mapping[str, Any]) -> None:
         logs = self._read("get_logs", {"service": PAYMENTS, "limit": 14}, "diagnosis")
         deployment = self._read("get_deployment", {"service": PAYMENTS}, "diagnosis")
@@ -451,9 +464,8 @@ class OperationsChat:
         if job:
             findings.append(f"The {REPORTING_JOB} job adds {s.background_load:.0f} query units/s on ledger-db. "
                             f"Database CPU is {_pct(self.sim.read(LEDGER, 'cpu_utilisation'))}.")
-        if storm:
-            findings.append(f"Retry workers are saturated at {s.retry_rate:.0f} retries/s "
-                            f"with concurrency {s.retry_concurrency}.")
+        if job or storm:
+            findings.append(self._retry_observation())
         if any("504 upstream timeout" in line for line in lines):
             findings.append("The logs show payments timing out at 400 ms while waiting for ledger-db.")
         if dep:
@@ -478,11 +490,26 @@ class OperationsChat:
         self._reply("why", evidence, draft)
 
     # ---- propose ----
-    def _do_propose(self, intent: Mapping[str, Any]) -> None:
+    def _change_block_reason(self) -> str | None:
+        """Changes need a confirmed incident and a current breach, including during recovery."""
         if not self.sim.health()["breaching"]:
-            self._clear_proposal("all targets in range")
-            self.audit.append("abstained", COPILOT, {"reason": "all targets in range"})
-            self._agent("All three payment targets are in range. I recommend continued monitoring.")
+            return "all three payment targets are in range"
+        if (self.incident is None or self.incident.status != "open"
+                or self.incident.incident_id != self.ticket.ticket_id):
+            return "monitoring has not confirmed an incident for this ticket"
+        return None
+
+    def _can_propose(self) -> bool:
+        reason = self._change_block_reason()
+        if not reason:
+            return True
+        self._clear_proposal(reason)
+        self.audit.append("abstained", COPILOT, {"reason": reason, "ticket_id": self.ticket.ticket_id})
+        self._agent(f"I recommend continued monitoring because {reason}. No change is pending.")
+        return False
+
+    def _do_propose(self, intent: Mapping[str, Any]) -> None:
+        if not self._can_propose():
             return
         if not self._remedy_citations():
             self._do_why(intent)
@@ -499,7 +526,7 @@ class OperationsChat:
         card = self.proposal_card or {}
         s = self.sim.state
         risk = {
-            "set_retry_concurrency": f"Risk: queued retries ({round(s.retry_queue + s.retry_wait)}) drain more slowly, so some payments confirm later. It mitigates; it does not remove the database load.",
+            "set_retry_concurrency": f"The {round(s.retry_queue + s.retry_wait)} queued retries may drain more slowly, delaying some confirmations.",
             "scale_database": "Risk: a topology change on the ledger database; takes about 20 s to add replicas. This is the fix for the underlying load.",
             "restart_service": "Risk: the retry queue is discarded and failures rise for about a minute; the runbook says not to use this for a retry storm.",
         }.get(remedy.action, "")
@@ -525,6 +552,8 @@ class OperationsChat:
 
     # ---- change request ----
     def _do_change(self, intent: Mapping[str, Any]) -> None:
+        if not self._can_propose():
+            return
         action = intent.get("action") or {}
         tool, arguments = action.get("tool"), dict(action.get("arguments") or {})
         if not tool:
@@ -607,6 +636,9 @@ class OperationsChat:
 
     # ------------------------------------------------------------------ the pipeline
     def _validate(self, proposal: Proposal) -> ValidationResult:
+        reason = self._change_block_reason()
+        if reason:
+            return ValidationResult(False, (reason,))
         validation = self.validator.validate(proposal, self.ticket, self.retrieved)
         if not validation.ok:
             return validation
@@ -792,6 +824,7 @@ class OperationsChat:
         validation = self._validate(proposal)
         decision = self.gate.decide(proposal, spec, self.principal) if spec and validation.ok else None
         self.proposal = proposal
+        self._proposal_breach_since = self.sim.state.breach_since
         self.proposal_card = {
             "origin": origin, "requested_by": f"{self.principal.user_id} ({self.principal.role.value})",
             "tool": proposal.tool_name, "arguments": dict(proposal.arguments),
@@ -874,8 +907,12 @@ class OperationsChat:
     def _proposal_for(self, action: str, citation: Citation) -> Proposal:
         s = self.sim.state
         if action == "set_retry_concurrency":
-            return Proposal.tool_call(action, {"service": PAYMENTS, "concurrency": 2, "reason": "break the retry amplification loop"},
-                                      f"the retry workers are saturated at {s.retry_rate:.0f}/s and the runbook's first remedy caps them ({format_citation(citation)}).", (citation,))
+            limit = self.sim.params.retry_rate_per_worker * 2
+            return Proposal.tool_call(
+                action, {"service": PAYMENTS, "concurrency": 2, "reason": "limit retry load on ledger-db"},
+                f"{self._retry_observation()} Two workers would cap retries at {limit:g}/s "
+                f"({format_citation(citation)}).", (citation,),
+            )
         if action == "scale_database":
             return Proposal.tool_call(action, {"database": LEDGER, "replicas": 6, "reason": "add read capacity under the reporting job"},
                                       f"ledger-db utilisation is {self.sim.read(LEDGER, 'utilisation') * 100:.0f}% with the reporting job running ({format_citation(citation)}).", (citation,))

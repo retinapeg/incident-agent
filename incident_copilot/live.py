@@ -227,6 +227,9 @@ class LiveEngine:
         ok = [call for call in session.llm_calls if call.get("outcome") == "ok"]
         return {
             "session": session_id, "audit": session.audit, "chain_ok": session.chain_ok,
+            # Preserve 1.0 vs 1 in the hashed records across JavaScript's Number type.
+            "audit_json": json.dumps(session.audit, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=False) if session.done else None,
             "case": {"id": case.case_id, "title": case.title, "suite": case.suite,
                      "who": f"{case.principal.user_id} ({case.principal.role.value})"},
             "planner": session.kind, "model": session.model,
