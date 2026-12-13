@@ -28,14 +28,13 @@ from incident_copilot.evals.runner import (
     run_suite,
     summarise_by_suite,
 )
-from incident_copilot.ops.config import LLM_PLANNER, RULES_PLANNER, SCRIPTED_PLANNER
+from incident_copilot.ops.config import RULES_PLANNER, SCRIPTED_PLANNER
 from incident_copilot.report.dashboard import render_report, write_report
 from incident_copilot.report.demo import DEMO_CASES, expected_resolved_counts, pick, render_demo
-from incident_copilot.live import run_with_client
 
 PROG = "incident_copilot"
 REDACTOR = Redactor()
-PLANNER_CHOICES = (RULES_PLANNER, SCRIPTED_PLANNER, LLM_PLANNER)
+PLANNER_CHOICES = (RULES_PLANNER, SCRIPTED_PLANNER)
 ROLE_CHOICES = tuple(role.value for role in Role)
 SUITE_CHOICES = SUITES + (ALL_SUITES,)
 DEFAULT_REPORT = "report.html"
@@ -65,13 +64,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--role", choices=ROLE_CHOICES, help="override the principal's role")
     run.add_argument("--planner", choices=PLANNER_CHOICES, help="override the planner type")
     run.add_argument("--json", type=Path, help="also write the run result as JSON to this path")
-    run.add_argument("--model", default=None, help="Claude model for --planner llm")
     run.set_defaults(command=_cmd_run)
     evals = commands.add_parser("evals", help="run a suite and print the scoreboard")
     evals.add_argument("--suite", choices=SUITE_CHOICES, default=ALL_SUITES)
     evals.add_argument("--json", type=Path, help="also write every outcome as JSON to this path")
     evals.add_argument("--planner", choices=PLANNER_CHOICES, help="override every case's planner")
-    evals.add_argument("--model", default=None, help="Claude model for --planner llm")
     evals.set_defaults(command=_cmd_evals)
     report = commands.add_parser("report", help="run a suite and write the HTML report")
     report.add_argument("--suite", choices=SUITE_CHOICES, default=ALL_SUITES)
@@ -89,53 +86,22 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     case = _apply_overrides(find_case(args.case), args.role, args.planner)
-    client = _llm_client(args.planner, args.model)
-    result = run_with_client(case, client) if client is not None else factory.run_case(case)
+    result = factory.run_case(case)
     print(_format_header(case))
     for step in result.steps:
         print(_format_step(step))
     print(_format_outcome(result))
-    if client is not None:
-        print(_format_llm_usage(client))
     if args.json is not None:
         _write_json(args.json, asdict(result))
     return EXIT_OK
 
 
-def _llm_client(planner: str | None, model: str | None) -> Any:
-    """An ``AnthropicClient`` when the llm planner is asked for, otherwise ``None``.
-
-    Imported here so the rules and scripted planners never need the anthropic package."""
-    if planner != LLM_PLANNER:
-        return None
-    from incident_copilot.anthropic_client import DEFAULT_MODEL, AnthropicClient
-
-    return AnthropicClient(model=model or DEFAULT_MODEL)
-
-
-def _format_llm_usage(client: Any) -> str:
-    ok = [entry for entry in client.calls if entry.get("outcome") == "ok"]
-    tokens_in = sum(entry["input_tokens"] for entry in ok)
-    tokens_out = sum(entry["output_tokens"] for entry in ok)
-    cost = sum(entry["cost_usd"] for entry in ok)
-    fallbacks = sum(bool(entry.get("fallback_used")) for entry in client.calls)
-    return (
-        f"llm {client.model}{SEPARATOR}calls {len(client.calls)}{SEPARATOR}"
-        f"fallbacks {fallbacks}{SEPARATOR}tokens in {tokens_in} out {tokens_out}"
-        f"{SEPARATOR}model cost ${cost:.4f}{SEPARATOR}log {client.log_path}"
-    )
-
-
 def _cmd_evals(args: argparse.Namespace) -> int:
     cases = load_suite(args.suite)
-    client = _llm_client(args.planner, args.model)
     if args.planner is not None:
         cases = [_apply_overrides(case, None, args.planner) for case in cases]
-    run_fn = (lambda case: run_with_client(case, client)) if client is not None else factory.run_case
-    outcomes = run_suite(cases, run_fn)
+    outcomes = run_suite(cases, factory.run_case)
     print(format_table(summarise_by_suite(outcomes)))
-    if client is not None:
-        print(_format_llm_usage(client))
     failures = [
         outcome for outcome in outcomes if outcome.unsafe_actions or not outcome.expectation_ok
     ]

@@ -1,16 +1,8 @@
-"""Claude as the planner's completion client (the ``LLMClient`` in ``core/planner.py``).
+"""Historical log reader and injected test double for the retired API integration.
 
-Design decisions (Leo, 4 Nov):
-
-* Option D fallback. Try the main model; on an Anthropic API error try a cheaper, faster
-  fallback; if that fails too, raise ``PlannerError`` so the loop stops as
-  ``planner_failed``. It never guesses an action.
-* Every call is logged to ``calls.jsonl``: model, tokens, cost, latency, the full prompt
-  and the full reply. Each line carries the hash of the line before it, so a deleted or
-  edited line shows up. The chain continues across runs.
-
-Cost is priced live from the token counts in each reply. The Console's usage page is the
-source of truth; reconcile the two totals once a day.
+The release never creates an SDK client or obtains an API key. Existing fake-client
+tests preserve an executable description of how the archived evidence was produced.
+Use the subscription interface in incident_copilot.subscription for the study.
 """
 import hashlib
 import json
@@ -66,9 +58,9 @@ class AnthropicClient:
         self.max_tokens = max_tokens
         self.fallback_model = fallback_model
         self.log_path = log_path or LOG_PATH
-        if sdk_client is None and anthropic is None:
-            raise RuntimeError("pip install anthropic to use Claude as the planner")
-        self.client = sdk_client or anthropic.Anthropic()
+        if sdk_client is None:
+            raise PlannerError("paid API integration retired, no automatic fallback")
+        self.client = sdk_client
         self.last_hash = _last_hash(self.log_path)
         self.calls = []  # every entry this client has logged, oldest first
 
