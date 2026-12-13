@@ -6,11 +6,12 @@ __pycache__/
 .DS_Store
 report.html
 demo.html
+node_modules/
 *.egg-info/
 build/
 dist/
 .venv/
 .env
-.env
+.env.*
 calls.jsonl
 SOURCE_BUNDLE.md

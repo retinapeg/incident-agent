@@ -1,7 +1,6 @@
 # Render.com blueprint: a free web service running the lab server in offline mode.
 # New → Blueprint → connect retinapeg/incident-agent → Apply.
-# Add ANTHROPIC_API_KEY in the service's Environment tab only if you want Claude mode
-# on the public URL (anyone who finds the page could then spend your credits).
+# Local simulation only. No model credentials or live inference.
 services:
   - type: web
     name: incident-agent

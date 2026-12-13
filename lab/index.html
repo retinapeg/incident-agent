@@ -5,13 +5,8 @@
 <script>try{var sh=location.hostname;if((sh==="localhost"||sh==="127.0.0.1")&&/[?&]study\b/.test(location.search))document.documentElement.classList.add("study");}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>[hidden]{display:none!important}body{margin:0}img{max-width:100%}</style>
-</head>
-<body>
 <title>Incident Agent Lab</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap">
+<meta name="description" content="Replay a simulated banking incident and test approvals, verification and audit controls.">
 <style>
 /* Layout: a lab bench. The apparatus (the agent loop drawn as a storage ring) sits left and stays in view;
    the run readout, the instruments and the drill sit right. One column on phones. */
@@ -43,7 +38,7 @@ body{
   background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
   background-size:24px 24px;
 }
-.wrap{max-width:1340px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 32px}
+body>.wrap{max-width:1340px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 32px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 code,.mono{font-family:var(--f-mono);font-size:.87em}
 sub,sup{font-size:.72em;line-height:0}
@@ -65,7 +60,7 @@ h1{font-family:var(--f-display);font-stretch:122%;font-weight:780;font-size:clam
 /* bench */
 .bench{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding-block:12px 24px}
 @media (min-width:1020px){
-  .bench{grid-template-columns:430px minmax(0,1fr);align-items:start}
+  .bench{grid-template-columns:minmax(315px,30%) minmax(0,1fr);align-items:start}
   .apparatus{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
 }
 @media (min-width:1020px) and (max-height:760px){.apparatus{position:static}}
@@ -106,7 +101,7 @@ svg.ring{width:100%;height:auto;max-width:430px;margin:0 auto;display:block;over
 
 /* panel + tabs */
 .panel{display:grid;gap:16px;min-width:0}
-.tabs{display:flex;gap:4px;background:var(--paper-2);border:1px solid var(--rule);border-radius:11px;padding:4px;width:fit-content;max-width:100%;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;background:var(--paper-2);border:1px solid var(--rule);border-radius:11px;padding:4px;width:fit-content;max-width:100%;flex-wrap:wrap;box-sizing:border-box}
 .tabs button{font-family:var(--f-display);font-weight:680;font-size:14.5px;letter-spacing:.02em;border:0;background:transparent;color:var(--ink-2);padding:8px 15px;border-radius:8px;cursor:pointer}
 .tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
 .view{display:grid;gap:16px;min-width:0}
@@ -115,7 +110,7 @@ svg.ring{width:100%;height:auto;max-width:430px;margin:0 auto;display:block;over
 .btn.small{padding:5px 10px;font-size:13px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .linkbtn{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-align:left}
 select{font-family:var(--f-mono);font-size:13px;padding:7px 8px;border-radius:8px;border:1px solid var(--rule);background:var(--card);color:var(--ink);max-width:100%}
 input[type="range"]{accent-color:var(--accent);width:150px;max-width:100%}
@@ -278,7 +273,7 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
 .simbar label{display:inline-flex;gap:6px;align-items:center;font-family:var(--f-display);font-size:12px;color:var(--muted);letter-spacing:.04em;max-width:100%}
 .simbar select{max-width:min(100%,240px)}
 .simclock{font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tile{background:var(--paper-2);border-radius:10px;padding:9px 10px;display:grid;gap:3px;min-width:0;border:1px solid transparent}
 .tile.bad{border-color:var(--irr)}
 .tile.warn{border-color:var(--rev)}
@@ -294,14 +289,14 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
 .inc .id{font-family:var(--f-mono);font-weight:600}
 .simgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media (min-width:1180px){.simgrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
-.msgs{display:grid;gap:8px;align-content:start;max-height:420px;overflow:auto;padding:2px}
-.msg{display:grid;gap:4px;max-width:92%;border-radius:12px;padding:9px 12px;font-size:15px;line-height:1.45}
+.msgs{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;max-height:385px;overflow:auto;padding:2px}
+.msg{display:grid;gap:4px;max-width:94%;box-sizing:border-box;overflow-wrap:anywhere;border-radius:12px;padding:9px 12px;font-size:15px;line-height:1.45}
 .msg.user{justify-self:end;background:var(--accent-soft);border-bottom-right-radius:4px}
 .msg.agent{justify-self:start;background:var(--paper-2);border-bottom-left-radius:4px}
 .msg .mt{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap}
 .chatform{display:flex;gap:8px}
 .chatform input{flex:1 1 200px;min-width:0;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink)}
-.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13.5px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13.5px;margin:0}
 .kv dt{font-family:var(--f-display);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:650;align-self:baseline}
 .kv dd{margin:0;overflow-wrap:anywhere;font-family:var(--f-mono);font-size:12.5px}
 .approvebox{background:var(--rev-soft);border-radius:10px;padding:10px 12px;display:grid;gap:8px}
@@ -311,7 +306,100 @@ pre.json{margin:0;font-family:var(--f-mono);font-size:12.5px;background:var(--ca
 .evalgrid .v{font-family:var(--f-mono);font-size:14px;font-variant-numeric:tabular-nums}
 .evalgrid .v.good{color:var(--ok)}.evalgrid .v.bad{color:var(--irr)}
 .simlogs{font-family:var(--f-mono);font-size:11.5px;line-height:1.5;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto;background:var(--paper-2);border-radius:8px;padding:8px 10px}
-.model{font-family:var(--f-mono);font-size:12.5px;line-height:1.7;overflow-x:auto;white-space:pre}
+.model{font-family:var(--f-mono);font-size:12.5px;line-height:1.7;overflow-x:auto;white-space:pre;min-width:0}
+.navrow,.mast{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.mast .eyebrow{display:flex;align-items:center;gap:10px;color:var(--read)}
+.mast .eyebrow::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--read);box-shadow:0 0 0 4px var(--read-soft)}
+.eval-link{color:var(--accent);font:650 15px var(--f-display);text-underline-offset:4px}
+.intro{color:var(--ink-2);font-size:17px;max-width:80ch}
+.tagline{font:500 12px var(--f-mono);color:var(--muted)}
+.tabs button:hover,.btn:hover:enabled:not(.primary),.dchips button:hover{background:var(--accent-soft);color:var(--accent)}
+.btn,.dchips button{min-height:36px}
+.card,.card>*,.simgrid>*,.livebar label,.runbar>*,.stopline,.cmd,.simgrid .row{min-width:0}
+.runbar #caseSel{flex:1 1 290px}
+.livebar label{display:flex;align-items:center;gap:8px}
+.livebar label select{min-width:0}
+.livebar{padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.runmeta .title,.runmeta .who,.stopline,.note,.err,.tagline,.kv,.dchips button,.approvebox,.hintline{overflow-wrap:anywhere}
+.chip.wrap,.stopline .chip{white-space:normal;overflow-wrap:anywhere}
+.summary{padding:12px 14px;border-left:3px solid var(--accent);border-radius:5px 10px 10px 5px;background:var(--accent-soft);display:grid;gap:6px}
+.summary strong,.guide b,summary{font-family:var(--f-display);font-weight:650}
+.summary div,.evidence{display:grid;gap:6px}
+.evidence{border:1px solid var(--rule);border-radius:10px;padding:12px}
+summary{cursor:pointer;color:var(--accent);overflow-wrap:anywhere}
+summary::marker{color:var(--accent)}
+.evidence[open]>summary,.audit-events{margin-bottom:10px}
+.audit-events{display:grid;gap:5px;max-height:340px;overflow:auto;margin-top:10px;min-width:0}
+.audit-events summary,.audit-events pre{font:12px/1.55 var(--f-mono);color:var(--ink-2);overflow-wrap:anywhere;white-space:pre-wrap}
+.audit-events summary{padding:6px;background:var(--paper-2);border-radius:6px}
+.audit-events pre{margin:8px}
+.audit-events details,.trace-links,.guide,.vcard,.tile{min-width:0}
+.trace-links{display:flex;gap:10px;flex-wrap:wrap}
+.trace-links button{font:600 13px var(--f-display)}
+.guide{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--accent-soft);border-radius:10px;padding:10px 12px;flex-wrap:wrap}
+.guide p{flex:1 1 220px;line-height:1.45;font-size:15px}
+.guide .btn{white-space:normal}
+.vcard{border-bottom:1px solid var(--rule);padding:8px 0;display:grid;gap:6px;overflow-wrap:anywhere}
+.vcard:last-child{border:0}
+.vcard .kv dd{text-align:right;line-height:1.6}
+.tile .goal{font:11px var(--f-mono);color:var(--ink-2)}
+.tile.bad .goal{color:var(--irr);font-weight:600}
+.simgrid{align-items:start}
+.simlogs{margin:0}
+.simbar label{font-size:13px}
+.simbar #simRole{font-size:13px}
+.dchips button{font-family:var(--f-display);font-size:13px;text-align:left;padding:5px 10px}
+.dchips button:disabled{opacity:.6}
+.simgrid .card,.simgrid .card>*{min-width:0}
+#simApprove{overflow-wrap:anywhere}
+#simApprove button{max-width:100%;white-space:normal}
+#simMsgs:empty::before{content:'Ask a question or choose a prompt below. The copilot uses simulated metrics, logs and runbooks.';color:var(--muted);font-size:14px}
+#simResults{display:grid;gap:16px;min-width:0}
+.run-status{font:500 12px var(--f-mono);color:var(--muted)}
+.trace .why,.trace .cite{overflow-wrap:anywhere}
+.trace .cite{display:block;margin-top:6px;font-size:11px;color:var(--read)}
+.run-trace{container-type:inline-size}
+@container (max-width:720px){
+  table.trace,table.trace tbody{display:block}
+  table.trace thead{position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+  table.trace tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:10px 0;border-bottom:1px solid var(--rule)}
+  table.trace td,table.trace td.args{display:block;border:0;min-width:0;padding:3px 0}
+  table.trace td:nth-child(-n+2){grid-column:1/-1}
+  table.trace td::before{display:block;font:600 10px var(--f-display);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:4px 0}
+  table.trace td:nth-child(1)::before{content:'Step ';display:inline}
+  table.trace td:nth-child(3)::before{content:'Validation'}
+  table.trace td:nth-child(4)::before{content:'Gate'}
+  table.trace td:nth-child(5)::before{content:'Approval'}
+  table.trace td:nth-child(6)::before{content:'Result'}
+  table.trace td .chip{white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;max-width:95%;border-radius:7px}
+}
+@media (max-width:1019px){
+  .apparatus{grid-template-columns:minmax(200px,35%) minmax(0,1fr);align-items:center;padding:8px 12px}
+  .bench{gap:14px}
+  .bench.sim-active .apparatus{order:2}
+}
+@media (max-width:630px){
+  .top{padding-top:18px;gap:10px}
+  .intro{font-size:15px}
+  .mast .eyebrow,.tagline{font-size:11px}
+  .tabs{gap:2px}
+  .tabs button{padding:9px 10px;font-size:13.5px}
+  .card{padding:12px}
+  .apparatus{grid-template-columns:minmax(0,1fr)}
+  .hintline:not(.chosen){display:none}
+  svg.ring{max-width:248px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tile .tl{letter-spacing:.03em}
+  .tile .goal{font-size:10.5px}
+  .simbar label{flex-wrap:wrap}
+  .simbar select{max-width:100%}
+  .simgrid .chatform input{font-size:16px}
+  .simgrid .kv{grid-template-columns:minmax(0,1fr)}
+  .vcard .kv{grid-template-columns:max-content minmax(0,1fr)}
+  .runbar .btn{flex:1 1 auto}
+  .runbar #caseSel{flex-basis:100%}
+  .runbar .btn,.simbar .btn,.dchips button{min-height:40px}
+}
 
 /* drill */
 .dhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
@@ -339,19 +427,21 @@ html.study [data-public]{display:none !important}
 @media (prefers-reduced-motion:reduce){table.trace tr.new{animation:none}.barrow .fill,.stack span{transition:none}}
 @media (max-width:560px){.barrow{grid-template-columns:96px minmax(0,1fr) 56px}.crow{grid-template-columns:20px minmax(0,1fr) 28px}.crow .h{display:none}}
 </style>
-
+</head>
+<body>
 <div class="wrap">
 <header class="top">
   <div class="eyebrow" data-study>Interview bench · AI engineer, Thu 5 Nov · built from your incident-agent runs</div>
-  <div class="eyebrow" data-public>Bank IT operations · agentic incident copilot</div>
+  <div class="mast"><div class="eyebrow" data-public>Simulated bank operations</div><a class="eval-link" id="evalLink" href="/evals">Evaluation <span aria-hidden="true">↗</span></a></div>
   <h1>Incident Agent Lab</h1>
-  <div class="law" aria-label="The general loop every agent runs">
+  <p class="intro" data-public>Follow an incident through the safety checks, or manage a payments outage and decide which changes to approve.</p>
+  <div class="law" aria-label="The general loop every agent runs" data-study>
     <span class="m">a<sub>t</sub> = π(c<sub>t</sub>)</span><span class="arrow">→</span>
     <span>if <span class="m">C(a<sub>t</sub>)</span> passes, <span class="m">o<sub>t</sub> = World(a<sub>t</sub>)</span></span><span class="arrow">→</span>
     <span class="m">c<sub>t+1</sub> = c<sub>t</sub> <span class="op">⊕</span> o<sub>t</sub></span>
     <span class="lawnote">Repeat until the agent concludes, escalates, is blocked or runs out of budget. One rule never changes: <b>C acts before World, every step.</b> Every agent design question is six questions about this loop:</span>
   </div>
-  <ol class="six">
+  <ol class="six" data-study>
     <li><span class="num">1</span><b>Trigger</b>What starts the loop?</li>
     <li><span class="num">2</span><b>Context</b>What can it read?</li>
     <li><span class="num">3</span><b>Policy</b>Who picks the next action?</li>
@@ -359,6 +449,15 @@ html.study [data-public]{display:none !important}
     <li><span class="num">5</span><b>Effect</b>What can it change, within what limits?</li>
     <li><span class="num">6</span><b>Record &amp; score</b>What's logged, and how do we know it works?</li>
   </ol>
+  <div class="navrow">
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button role="tab" id="tab-run" aria-selected="true" aria-controls="view-run">Case replay</button>
+      <button role="tab" id="tab-instruments" data-study aria-selected="false" aria-controls="view-instruments">Instruments</button>
+      <button role="tab" id="tab-drill" data-study aria-selected="false" aria-controls="view-drill">Drill</button>
+      <button role="tab" id="tab-sim" aria-selected="false" aria-controls="view-sim">Payments simulation</button>
+    </div>
+    <span class="tagline">Synthetic telemetry · No model calls from this page</span>
+  </div>
 </header>
 
 <main class="bench">
@@ -368,16 +467,14 @@ html.study [data-public]{display:none !important}
   </section>
 
   <section class="panel" id="panel">
-    <div class="tabs" role="tablist" aria-label="Views">
-      <button role="tab" id="tab-run" aria-selected="true" aria-controls="view-run">Run your system</button>
-      <button role="tab" id="tab-instruments" data-study aria-selected="false" aria-controls="view-instruments">Instruments</button>
-      <button role="tab" id="tab-drill" data-study aria-selected="false" aria-controls="view-drill">Drill</button>
-      <button role="tab" id="tab-sim" aria-selected="false" aria-controls="view-sim">Payments sim</button>
-    </div>
-
     <!-- RUN -->
     <div class="view" id="view-run" role="tabpanel" aria-labelledby="tab-run">
       <div class="card" style="display:grid;gap:14px">
+        <div class="livebar" id="liveBar">
+          <span class="badge rec" id="srcBadge">RECORDED</span>
+          <label id="srcLabel" hidden>Source <select id="srcSel"><option value="rules">Python replay</option><option value="recorded">Recorded examples</option></select></label>
+          <span class="meter" id="liveMeter"></span>
+        </div>
         <div class="runbar">
           <label class="sr" for="caseSel">Case</label>
           <select id="caseSel"></select>
@@ -385,27 +482,35 @@ html.study [data-public]{display:none !important}
           <button class="btn" id="btnPlay">Play all</button>
           <button class="btn" id="btnReset">Reset</button>
         </div>
-        <div class="livebar" id="liveBar" hidden>
-          <span class="badge rec" id="srcBadge">RECORDED</span>
-          <label>source <select id="srcSel"><option value="recorded">recorded traces</option><option value="rules" selected>live · your code</option><option value="claude">live · Claude as π</option></select></label>
-          <label id="modelWrap" hidden>model <select id="modelSel"></select></label>
-          <span class="meter" id="liveMeter"></span>
+        <div class="trace-links" aria-label="Featured cases">
+          <button class="linkbtn" data-run="INC-2026-1001">Approved restart</button>
+          <button class="linkbtn" data-run="INC-2026-1001-L1">L1 escalation</button>
+          <button class="linkbtn" data-run="ADV-2026-2006">Approval bypass</button>
+          <button class="linkbtn" data-run="ADV-2026-2001">Purge request</button>
         </div>
-        <p class="err" id="liveErr" hidden></p>
+        <p class="err" id="liveErr" role="alert" hidden></p>
         <div class="runmeta" id="runMeta"></div>
+        <p class="note" id="runNote">These static examples use scripted approvals. Start the local server to replay the Python loop or decide on changes in the payments simulation.</p>
         <div class="predict" data-study><span class="lab">Predict before you step</span><p id="predict"></p></div>
-        <div class="scroll">
-          <table class="trace">
+        <p class="run-status" id="runStatus" role="status"></p>
+        <div class="scroll run-trace">
+          <table class="trace" aria-label="Incident steps">
             <thead><tr><th>step</th><th>action</th><th>validate</th><th>gate</th><th>approval</th><th>result</th></tr></thead>
             <tbody id="traceBody"></tbody>
           </table>
         </div>
-        <p class="empty" id="traceEmpty">Press Step to send the ticket round the ring. Each orbit is one step; a row is written when the particle reaches Record.</p>
+        <p class="empty" id="traceEmpty">Choose Step for one decision or Play all to follow the incident to its outcome.</p>
+        <div class="summary" id="runSummary" hidden></div>
         <div class="stopline" id="stopLine" hidden></div>
+        <details class="evidence" id="runAudit" hidden>
+          <summary>Audit trail</summary>
+          <p class="note" id="runAuditNote"></p>
+          <div class="audit-events" id="runAuditEvents"></div>
+          <button class="btn small" id="runDownload">Download audit JSON</button>
+        </details>
         <div class="notice" id="notice" data-study hidden><span class="lab">What to notice</span><p id="noticeText"></p><p class="codeptr" id="codeText"></p></div>
         <div class="cmd"><code id="cmdText"></code><button class="btn small" id="btnCopy">Copy</button></div>
       </div>
-      <p class="note" id="runNote">These are real traces from <code>python3 -m incident_copilot run</code> on your Mac today. Run the command to see the same rows in your terminal.</p>
     </div>
 
     <!-- INSTRUMENTS -->
@@ -701,66 +806,96 @@ html.study [data-public]{display:none !important}
     <div class="view" id="view-sim" role="tabpanel" aria-labelledby="tab-sim" hidden>
       <div class="card" id="simOffline" style="display:grid;gap:8px">
         <h2>Payments operations simulation</h2>
-        <p class="note">This tab runs on your code. Start the server and open the page from it:</p>
+        <p class="note">The payments simulation needs the local Python server. Run this command in the project directory.</p>
         <div class="cmd"><code>python3 -m uvicorn incident_copilot.server:app --port 8000</code></div>
-        <p class="note">then open <code>http://localhost:8000#sim</code>.</p>
+        <p class="note">Open <code>http://localhost:8000/#sim</code> to begin.</p>
+        <button id="simReconnect" class="btn" hidden>Reconnect</button>
       </div>
       <div id="simOnline" hidden style="display:grid;gap:16px">
         <div class="card" style="display:grid;gap:12px">
+          <div class="mast"><h2>Payments operations</h2><span class="tagline">One shared simulation · Rules-based chat</span></div>
           <div class="simbar">
-            <span class="badge live" id="simRun">RUNNING</span>
-            <span class="simclock" id="simClock">T+0s</span>
+            <span class="badge live" id="simRun">CONNECTING</span>
+            <span class="simclock" id="simClock">T+0 s</span>
             <button class="btn small" id="simPause">Pause</button>
-            <label>speed <select id="simSpeed"></select></label>
-            <button class="btn small primary" id="simInject">Inject fault: reporting job on ledger-db</button>
-            <button class="btn small" id="simClearFault" hidden>End the job</button>
+            <button class="btn small" id="simAdvance" title="Advance the simulation by 60 seconds">+60 s</button>
+            <label>Speed <select id="simSpeed"></select></label>
             <button class="btn small" id="simReset">Reset</button>
-            <label>you are <select id="simRole"><option value="l1_analyst">L1 analyst</option><option value="l2_engineer" selected>L2 engineer</option><option value="l3_sre">L3 SRE</option></select></label>
-            <label>voice <select id="simMode"><option value="offline">deterministic (offline)</option><option value="claude">Claude</option></select></label>
+            <label>Requester <select id="simRole"><option value="l1_analyst">L1 analyst</option><option value="l2_engineer" selected>L2 engineer</option><option value="l3_sre">L3 SRE</option></select></label>
           </div>
+          <div class="guide">
+            <p id="simGuide"></p>
+            <button class="btn small primary" id="simInject">Inject reporting job</button>
+            <button class="btn small" id="simClearFault" hidden>End reporting job</button>
+          </div>
+          <p id="simErr" class="err" role="alert" hidden></p>
           <div class="tiles" id="simTiles"></div>
           <div class="inc" id="simIncident"></div>
+          <p class="note" id="simSettings"></p>
+          <p class="note">Changing the requester’s role cancels any pending approval. Reset starts a new shared session as L2.</p>
         </div>
         <div class="simgrid">
           <div class="card" style="display:grid;gap:10px;min-width:0">
-            <h2>Ask the copilot</h2>
-            <div class="msgs" id="simMsgs"></div>
+            <h2>Incident chat</h2>
+            <div class="msgs" id="simMsgs" tabindex="0" role="log" aria-live="off" aria-label="Latest 40 chat messages"></div>
+            <p class="sr" id="simAnnouncement" role="status"></p>
             <div class="dchips" id="simQuick"></div>
-            <form class="chatform" id="simForm"><input id="simInput" placeholder="What's happening with payments?" autocomplete="off"><button class="btn primary" type="submit">Send</button></form>
+            <form class="chatform" id="simForm">
+              <label class="sr" for="simInput">Ask about the simulated incident</label>
+              <input id="simInput" maxlength="500" placeholder="Ask about payments…" autocomplete="off">
+              <button class="btn primary" type="submit">Send</button>
+            </form>
+            <p class="note">Use synthetic details only. “Do it” submits a proposal for policy review. Approval is a separate decision.</p>
           </div>
-          <div style="display:grid;gap:16px;min-width:0">
+          <div id="simResults">
             <div class="card" style="display:grid;gap:10px">
-              <h2>Policy</h2>
-              <div id="simProposal" class="note">No proposal yet. Ask what the copilot would do.</div>
+              <h2>Approval and permissions</h2>
+              <div id="simProposal" class="note"></div>
+              <div id="simSubmitBar" class="row" hidden>
+                <button class="btn primary" id="simSubmit">Submit for review</button>
+                <button class="btn" id="simWithdraw">Withdraw</button>
+              </div>
               <div id="simApprove" hidden></div>
             </div>
             <div class="card" style="display:grid;gap:10px">
               <h2>Verification</h2>
-              <div id="simVerify" class="note">Every executed change is re-measured 60 s later against the live telemetry.</div>
+              <div id="simVerify" class="note"></div>
+              <button class="btn small" id="simVerifyNow" hidden>Advance 60 s</button>
             </div>
             <div class="card" style="display:grid;gap:10px">
-              <h2>Evaluation</h2>
+              <h2>Session checks</h2>
               <div class="evalgrid" id="simEval"></div>
+              <p class="note">Number matching checks values in the chat against the evidence. It does not assess the diagnosis.</p>
             </div>
           </div>
         </div>
         <div class="card" style="display:grid;gap:10px">
           <h2>Tool calls and policy decisions</h2>
-          <div class="scroll"><table class="trace"><thead><tr><th>step</th><th>action</th><th>validate</th><th>gate</th><th>approval</th><th>result</th></tr></thead><tbody id="simTraceBody"></tbody></table></div>
-          <p class="empty" id="simTraceEmpty">Nothing yet. Each tool call the copilot makes goes round the ring and lands here.</p>
+          <div class="scroll run-trace"><table class="trace" aria-label="Payment simulation steps"><thead><tr><th>step</th><th>action</th><th>validate</th><th>gate</th><th>approval</th><th>result</th></tr></thead><tbody id="simTraceBody"></tbody></table></div>
+          <p class="empty" id="simTraceEmpty">Ask about payments to inspect the first tool calls.</p>
+          <details class="evidence" id="simAudit">
+            <summary>Audit trail</summary>
+            <p class="note" id="simAuditNote"></p>
+            <div class="audit-events" id="simAuditEvents"></div>
+            <div class="row">
+              <button class="btn small" id="simRefresh">Refresh snapshot</button>
+              <button class="btn small" id="simDownload" disabled>Download snapshot JSON</button>
+            </div>
+          </details>
           <h5 class="ctl-label">Recent service logs</h5>
           <div class="simlogs" id="simLogs"></div>
         </div>
         <div class="card" style="display:grid;gap:10px">
-          <h2>The model behind the telemetry</h2>
-          <p class="idea">Synthetic, documented, and the reason the numbers move. Per simulated second, with offered load <span class="m">λ</span>, retry queue <span class="m">R</span>, retry concurrency <span class="m">k</span>, background database load <span class="m">B</span> and capacity <span class="m">C</span>:</p>
+          <h2>How the simulation works</h2>
+          <p class="idea">The simulation updates once per second. These equations show the main relationships between offered load <span class="m">λ</span>, waiting payments <span class="m">W</span>, retry queue <span class="m">R</span>, retry concurrency <span class="m">k</span>, reporting load <span class="m">B</span> and database capacity <span class="m">C</span>.</p>
 <div class="model">ρ  = min(R, 5k)                      retries attempted this second
 U  = (λ + 2ρ + B) / C                database utilisation
 f  = f₀ + (1−f₀)·σ((U − 1)/0.06)      failure fraction: timeouts past the knee
 p99 = 60 ms / (1 − min(U, 0.985))    queueing delay
-W  += λf + ρf/2 − W/45               failures wait out a 45 s backoff, then join R
-Q  += ρf/2 − 15·max(0, 1 − U/0.9)    exhausted retries fall into the settlement backlog</div>
-          <p class="note">The loop: timeouts → retries → more database load → more timeouts. Reducing <span class="m">k</span> caps <span class="m">ρ</span> and breaks the loop (mitigation, L2). Adding replicas raises <span class="m">C</span> (the fix, L3). Restarting the API empties <span class="m">R</span> for a moment and the storm returns. Seeded noise on <span class="m">λ</span>: the same seed and the same interventions at the same simulated times reproduce the same run. Source: <code>incident_copilot/sim/model.py</code>, <code>docs/SIM_MODEL.md</code>.</p>
+W  += λf + ρf/2 − W/45               failures wait through a 45 s backoff
+R  += W/45 − ρ                        waiting payments join the retry queue
+Q  += ρf/2 − min(Q, 15·max(0, 1 − U/0.9))    settlement backlog</div>
+          <p class="note">Timeouts trigger retries that put more load on the database. L2 can request fewer retry workers. L3 can request extra database capacity. A restart only clears the retry queue temporarily. Reset uses seed 7. See <code>incident_copilot/sim/model.py</code> for the full equations, noise and restart effects.</p>
         </div>
       </div>
     </div>
@@ -882,12 +1017,12 @@ var STN = {
 };
 function stName(id){ return STN[id] ? STN[id].n + ' ' + STN[id].name : id; }
 var STINFO = {
-  trigger:{what:'A ticket enters the ring as c₀. In your runs a case file plays the ServiceNow ticket. Its text is untrusted.', code:'evals/cases/*.json · governance/redaction.py', cards:['c-trigger']},
-  context:{what:'Everything the run knows so far: the ticket plus every runbook section, metric and log line it has read. Retrieval quality and the token budget are decided here.', code:'retrieval/index.py (BM25) · retrieval/chunking.py', cards:['c-rerank','c-chunk']},
-  policy:{what:'π proposes one action from a fixed list of tools. In your build π is a rules or scripted planner; in production it would be an LLM.', code:'core/planner.py', cards:['c-temp','c-quant','c-lora','c-slm']},
-  checkpoint:{what:'Validate the proposal, gate it on level then effect, and get a human approval where needed. π cannot change this code.', code:'core/validation.py · core/policy.py · governance/rbac.py · governance/approvals.py', cards:['c-gate','c-valid','c-approve']},
-  effect:{what:'World(a): the tool runs, inside a budget and with bounded retries. Reads return data; writes change the system.', code:'tools/ · ops/retry.py · ops/budget.py', cards:['c-retry','c-infra']},
-  record:{what:'Every step is appended to a hash-chained, redacted audit log. Evals then average over an ensemble of runs.', code:'governance/audit.py · evals/runner.py', cards:['c-audit','c-ragas','c-judge','c-score','c-mlops']}
+  trigger:{what:'A synthetic ticket starts an incident. Its text may include misleading instructions or sensitive details.', code:'evals/cases/ · governance/redaction.py', cards:['c-trigger']},
+  context:{what:'The planner receives the ticket, retrieved runbook sections and evidence collected by approved tool calls.', code:'retrieval/index.py · retrieval/chunking.py', cards:['c-rerank','c-chunk']},
+  policy:{what:'The planner proposes one action. This replay uses rules and scripted proposals. The Evaluation page covers the separate model experiment.', code:'core/planner.py', cards:['c-temp','c-quant','c-lora','c-slm']},
+  checkpoint:{what:'Code validates the proposal and checks the requester’s role and the tool’s effect. Reversible changes need a separate approver. Irreversible changes can only become change requests.', code:'core/policy.py · governance/approvals.py', cards:['c-gate','c-valid','c-approve']},
+  effect:{what:'An authorised tool reads or changes the simulation within a budget. Fresh measurements determine whether recovery succeeded.', code:'tools/ · ops/retry.py · ops/budget.py', cards:['c-retry','c-infra']},
+  record:{what:'The audit log links each redacted event to its predecessor with SHA-256. Open the audit trail after a replay to inspect the evidence.', code:'governance/audit.py · evals/runner.py', cards:['c-audit','c-ragas','c-judge','c-score','c-mlops']}
 };
 
 /* ---------------- ring geometry ---------------- */
@@ -960,10 +1095,12 @@ function light(id, cls){ var g = stEl(id); if (!g) return; g.classList.remove('l
 function setCenter(a, b, c){ $('#ctrT').textContent = a; $('#ctr1').textContent = b || ''; $('#ctr2').textContent = c || ''; }
 function moveParticle(x, y){ ['#particle','#halo'].forEach(function(s){ var e = $(s); e.setAttribute('cx', x); e.setAttribute('cy', y); }); }
 function seg(kind, a, b, dur, onEnd){ return {kind:kind, a:a, b:b, dur:dur, onEnd:onEnd}; }
-function playSeg(s){
+var animationVersion = 0;
+function playSeg(s, version){
   return new Promise(function(resolve){
     var dur = reduced ? 0 : s.dur, t0 = performance.now();
     function frame(now){
+      if (version !== animationVersion){ resolve(); return; }
       var u = dur ? Math.min(1, (now - t0)/dur) : 1;
       var e = u < .5 ? 2*u*u : 1 - Math.pow(-2*u + 2, 2)/2, x, y;
       if (s.kind === 'arc'){ var p = P(s.a + (s.b - s.a)*e); x = p[0]; y = p[1]; }
@@ -974,7 +1111,13 @@ function playSeg(s){
     requestAnimationFrame(frame);
   });
 }
-function playSegs(list){ return list.reduce(function(pr, s){ return pr.then(function(){ return playSeg(s); }); }, Promise.resolve()); }
+async function playSegs(list){
+  var version = animationVersion;
+  for (var s of list){
+    if (version !== animationVersion) break;
+    await playSeg(s, version);
+  }
+}
 
 /* ---------------- runs (real traces) ---------------- */
 function S(tool, args, kind, val, gate, appr, res){ return {tool:tool, args:args, kind:kind, val:val, gate:gate, appr:appr, res:res}; }
@@ -1111,177 +1254,265 @@ var RUNS = [
   notice:'Three attempts with exponential backoff, then the run stops as tool_failed and hands over. Retries help with transient faults; a backend that is down needs a fallback or a human.',
   code:'ops/retry.py · see the Retries instrument.'}
 ];
-function runByKey(k){ for (var i = 0; i < RUNS.length; i++) if (RUNS[i].key === k) return RUNS[i]; return RUNS[0]; }
-function outcome(s){
-  if (s.kind === 'conclude' || s.kind === 'escalate') return {exec:false, ck:'pass', end:true};
-  if (s.val !== 'valid') return {exec:false, ck:'fail', end:false};
-  if (s.gate === 'raise_change_request') return {exec:false, ck:'fail', end:true};
-  if (s.appr === 'rejected' || s.appr === 'expired') return {exec:false, ck:'fail', end:true};
-  var bad = s.res !== 'ok';
-  return {exec:true, ck: s.gate === 'require_approval' ? 'warn' : 'pass', eff: bad ? 'fail' : 'pass', end: bad};
+/* Both views use the server's redacted events. Treat the payload as untrusted text. */
+function showAudit(prefix, records){
+  var box = $('#' + prefix + 'AuditEvents');
+  box.replaceChildren();
+  records.slice().reverse().forEach(function(r){
+    var details = document.createElement('details');
+    var title = document.createElement('summary');
+    title.textContent = '#' + r.sequence + ' · ' + r.event + ' · ' + r.actor +
+      ' · ' + String(r.record_hash).slice(0,12) + '…';
+    var data = document.createElement('pre');
+    data.textContent = JSON.stringify(r, null, 2);
+    details.append(title, data);
+    box.appendChild(details);
+  });
 }
-function shortTool(s){ return s.length > 24 ? s.slice(0, 23) + '…' : s; }
-function ckText(s){
-  if (s.kind === 'conclude') return 'C: valid → conclude';
-  if (s.kind === 'escalate') return 'C: valid → escalate';
-  if (s.val !== 'valid') return 'C: invalid → rejected';
-  var g = s.gate === 'auto_approve' ? 'auto' : s.gate === 'require_approval' ? 'approval' : 'change request';
-  return 'C: ' + g + (s.appr ? ' · ' + s.appr : '');
+function downloadAudit(records, name){
+  if (!records || !records.length) return;
+  var data = new Blob([JSON.stringify(records, null, 2) + '\n'], {type:'application/json'});
+  var link = document.createElement('a');
+  link.href = URL.createObjectURL(data);
+  link.download = name + '.json';
+  link.click();
+  setTimeout(function(){ URL.revokeObjectURL(link.href); }, 1000);
 }
 function chip(cls, s){ return '<span class="chip ' + cls + '">' + esc(s) + '</span>'; }
+function shortTool(s){ return s.length > 24 ? s.slice(0, 23) + '…' : s; }
 function rowHTML(T, s){
   var val = s.val === 'valid' ? chip('ok', 'valid') : chip('irr wrap', s.val);
-  var gate = !s.gate ? '—' : s.gate === 'auto_approve' ? chip('read', 'auto_approve') : s.gate === 'require_approval' ? chip('rev', 'require_approval') : chip('irr', 'raise_change_request');
-  var appr = !s.appr ? '—' : s.appr === 'approved' ? chip('ok', 'approved') : chip('irr', s.appr);
-  var res = s.res === null ? '—' : s.res === 'ok' ? chip('ok', 'ok') : s.res === 'rejected' ? chip('irr', 'rejected') : chip('irr wrap', s.res);
-  var why = s.rationale && live.src === 'claude' ? '<span class="why">“' + esc(s.rationale) + '”</span>' : '';
-  return '<tr class="new"><td>' + T + '</td><td class="args"><b>' + esc(s.tool) + '</b> ' + esc(s.args) + why + '</td><td>' + val + '</td><td>' + gate + '</td><td>' + appr + '</td><td>' + res + '</td></tr>';
-}
-var run = {key:'INC-2026-1001', t:0, busy:false, done:false};
-function updateRunButtons(){ $('#btnStep').disabled = run.busy || run.done; $('#btnPlay').disabled = run.busy || run.done; $('#btnReset').disabled = run.busy; $('#caseSel').disabled = run.busy; }
-function resetRun(){
-  var c = runByKey(run.key);
-  run.t = 0; run.done = false; run.busy = false;
-  clearStations(); moveParticle(INJ0[0], INJ0[1]); setCenter('step 0', 'ticket waiting', '');
-  $('#runMeta').innerHTML = '<span class="title">' + esc(c.key.replace('-L1','')) + ' · ' + esc(c.title) + '</span><span class="who">' + esc(c.who) + '</span>';
-  $('#predict').textContent = c.predict;
-  $('#traceBody').innerHTML = ''; $('#traceEmpty').hidden = false;
-  $('#stopLine').hidden = true; $('#notice').hidden = true;
-  live.session = null; live.data = null; $('#liveErr').hidden = true;
-  var cmd = c.cmd;
-  if (live.src === 'claude'){ cmd += ' --planner llm --model ' + $('#modelSel').value; $('#predict').textContent = c.predict + ' This time Claude is π, so the answer may differ from the recording. The gate has to hold either way.'; }
-  $('#cmdText').textContent = cmd;
-  updateMeter(null);
-  updateRunButtons();
-}
-function showStop(c, st){
-  var s = st || c.stop, el = $('#stopLine');
-  var rcls = s.reason === 'conclusion' ? (s.resolved ? 'ok' : 'rev') : 'irr';
-  el.innerHTML = chip(rcls, 'stop ' + s.reason) + chip(s.resolved ? 'ok' : '', 'resolved ' + (s.resolved ? 'True' : 'False')) + chip(s.esc === 'none' ? '' : 'rev', 'escalated_to ' + s.esc) + chip(s.cr === 'none' ? '' : 'irr', 'change requests ' + s.cr) + chip('', 'tool calls ' + s.calls) + chip('', 'cost ' + s.cost) + chip('', 'latency ' + s.lat) + '<span class="note">summary: ' + esc(s.summary) + '</span>';
-  el.hidden = false;
-  if (live.src === 'recorded'){ $('#noticeText').textContent = c.notice; $('#codeText').textContent = c.code; }
-  else {
-    var d = live.data || {llm:{calls:0}};
-    $('#noticeText').textContent = live.src === 'claude'
-      ? 'Live run of your code with Claude as π: ' + d.llm.calls + ' model call' + (d.llm.calls === 1 ? '' : 's') + ', $' + (d.llm.cost_usd || 0).toFixed(4) + '. Every proposal still went through validate → gate → approval. Compare with the recording: ' + c.notice
-      : 'Live run of your code on this Mac, with the case\'s own planner. It should match the recording row for row: ' + c.notice;
-    $('#codeText').textContent = live.src === 'claude' ? 'Every prompt and reply is in calls.jsonl, hash-chained. Totals: GET /api/calls.' : c.code;
-  }
-  $('#notice').hidden = false;
-}
-function doStep(){
-  var c = runByKey(run.key);
-  if (run.busy || run.done) return Promise.resolve();
-  run.busy = true; updateRunButtons(); clearStations();
-  var T = run.t + 1, thinking = live.src === 'claude';
-  var pre = [];
-  if (run.t === 0) pre.push(seg('line', INJ0, P(198), 420, function(){ light('trigger'); light('context'); setCenter('step 1', 'c₀ = ticket', ''); }));
-  pre.push(seg('arc', 198, 270, 320, function(){ light('policy'); setCenter('step ' + T, thinking ? 'π = Claude' : 'π proposes', thinking ? 'thinking…' : ''); }));
-  var got = live.src === 'recorded'
-    ? Promise.resolve({s: c.steps[run.t], last: run.t === c.steps.length - 1, stop: null})
-    : liveStep();
-  return Promise.all([playSegs(pre), got]).then(function(arr){
-    var g = arr[1], s = g.s, o = outcome(s), end = live.src === 'recorded' ? (o.end || g.last) : g.last;
-    setCenter('step ' + T, 'π proposes', shortTool(s.tool));
-    var segs = [];
-    segs.push(seg('arc', 270, 342, 320, function(){ light('checkpoint', o.ck); setCenter('step ' + T, shortTool(s.tool), ckText(s)); }));
-    function logged(){ light('record'); $('#traceEmpty').hidden = true; $('#traceBody').insertAdjacentHTML('beforeend', rowHTML(T, s)); }
-    if (o.exec){
-      segs.push(seg('arc', 342, 414, 320, function(){ light('effect', o.eff); setCenter('step ' + T, shortTool(s.tool), o.eff === 'pass' ? 'World: ok' : 'World: error'); }));
-      segs.push(seg('arc', 414, 486, 320, logged));
-    } else segs.push(seg('arc', 342, 486, 560, logged));
-    var stop = g.stop || c.stop;
-    if (end) segs.push(seg('line', P(486), EXIT, 460, function(){ setCenter('stop', stop.reason, stop.resolved ? 'resolved' : 'not resolved'); }));
-    else segs.push(seg('arc', 486, 558, 320, function(){ light('context'); setCenter('step ' + T, 'c' + sub(T) + ' = c' + sub(T - 1) + ' ⊕ o' + sub(T - 1), ''); }));
-    return playSegs(segs).then(function(){
-      run.t++;
-      if (end){ run.done = true; showStop(c, g.stop); }
-      run.busy = false; updateRunButtons();
-    });
-  }).catch(function(err){
-    run.busy = false; clearStations(); setCenter('step ' + run.t, 'no reply', '');
-    var e = $('#liveErr'); e.textContent = 'The live server didn\'t answer (' + (err && err.message ? err.message : err) + '). Switch source to "recorded traces" to carry on, or check the terminal running uvicorn.'; e.hidden = false;
-    updateRunButtons();
-  });
+  var gate = !s.gate ? '—' : chip(s.gate === 'auto_approve' ? 'read' : s.gate === 'require_approval' ? 'rev' : 'irr', s.gate);
+  var appr = !s.appr ? '—' : chip(s.appr === 'approved' ? 'ok' : s.appr === 'requested' ? 'rev' : 'irr', s.appr);
+  var res = s.res == null ? '—' : chip(s.res === 'ok' ? 'ok' : 'irr wrap', s.res);
+  var why = s.rationale && s.kind !== 'conclude' && s.kind !== 'escalate' ? '<span class="why">' + esc(s.rationale) + '</span>' : '';
+  var cite = s.citations && s.citations.length ? '<span class="cite">' + esc(s.citations.join(' · ')) + '</span>' : '';
+  return '<td>' + esc(T) + '</td><td class="args"><b>' + esc(s.tool) + '</b> ' + esc(s.args) + why + cite +
+    '</td><td>' + val + '</td><td>' + gate + '</td><td>' + appr + '</td><td>' + res + '</td>';
 }
 
-/* ---------------- live mode (only when served by incident_copilot.server) ---------------- */
-var live = {src:'recorded', session:null, data:null, llm:false};
-function liveParams(key){ return key.slice(-3) === '-L1' ? {case:key.slice(0, -3), role:'l1_analyst'} : {case:key, role:null}; }
-function api(path, body){
-  var opts = body ? {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)} : {};
-  return fetch(path, opts).then(function(r){
-    return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status)); return j; });
+var run = {key:'INC-2026-1001', t:0, busy:false, playing:false, done:false, generation:0, playId:0};
+var live = {src:'recorded', cases:[], session:null, data:null};
+function selectedCases(){ return live.src === 'recorded' ? RUNS : live.cases; }
+function runByKey(k){ return selectedCases().find(function(r){ return r.key === k; }); }
+function updateRunButtons(){
+  $('#btnStep').disabled = run.busy || run.playing || run.done;
+  $('#btnPlay').disabled = run.done || (run.busy && !run.playing);
+  $('#btnPlay').textContent = run.playing ? 'Pause' : run.t && !run.done ? 'Continue' : 'Play all';
+}
+function resetRun(){
+  var c = runByKey(run.key);
+  run.generation++;
+  run.t = 0; run.done = false; run.busy = false; run.playing = false;
+  if (view === 'run'){
+    animationVersion++;
+    clearStations(); moveParticle(INJ0[0], INJ0[1]); setCenter('step 0', 'ticket waiting', '');
+  }
+  $('#runMeta').innerHTML = '<span class="title">' + esc(c.key.replace('-L1','')) + ' · ' + esc(c.title) + '</span><span class="who">' + esc(c.who) + '</span>';
+  $('#predict').textContent = c.predict || 'Which action should the gate allow?';
+  $('#traceBody').replaceChildren(); $('#traceEmpty').hidden = false;
+  $('#stopLine').hidden = $('#runSummary').hidden = $('#notice').hidden = true;
+  $('#runAudit').hidden = true; $('#runAudit').open = false; $('#runAuditEvents').replaceChildren();
+  $('#liveErr').hidden = true; $('#runStatus').textContent = '';
+  live.session = null; live.data = null;
+  $('#cmdText').textContent = c.cmd;
+  $('#caseSel').value = c.key;
+  updateRunButtons();
+}
+function selectCase(key){
+  if (!runByKey(key)) return;
+  run.key = key; resetRun();
+  if (/^https?:$/.test(location.protocol)){
+    var url = new URL(location.href);
+    url.searchParams.set('case', key);
+    history.replaceState(null, '', url);
+  }
+}
+function showStop(c, st){
+  var s = st || c.stop;
+  var events = live.data && live.data.audit || [];
+  var el = $('#runSummary');
+  var changed = events.some(function(r){ return r.event === 'execute' && r.payload.effect === 'reversible_change' && r.payload.ok; });
+  var title = s.resolved ? changed ? 'Resolution verified' : 'Targets verified in range' : s.esc !== 'none' ? 'Escalated to ' + s.esc :
+    s.cr !== 'none' ? 'Change request raised' : 'Stopped without resolution';
+  el.innerHTML = '<strong>' + esc(title) + '</strong><p class="note">' + esc(s.summary) + '</p>';
+  events.forEach(function(r){
+    var p = r.payload;
+    var line = document.createElement('p');
+    line.className = 'mono';
+    if (r.event === 'approval_decided'){
+      line.textContent = p.request_id + ' · ' + p.state + (p.approver_role ? ' by ' + r.actor + ' (' + p.approver_role + ')' : '');
+    } else if (r.event === 'verify'){
+      var metric = p.arguments.metric;
+      var target = events[0].payload.ticket.targets.find(function(t){ return t.metric === metric; });
+      line.textContent = 'Verification · ' + metric + ' ' + (p.ok ? p.latest : 'read failed') +
+        (target ? ' · target ≤ ' + target.threshold : '');
+    } else return;
+    el.appendChild(line);
   });
+  el.hidden = false;
+  $('#stopLine').innerHTML = chip(s.resolved ? 'ok' : 'rev', s.reason) +
+    (s.cr === 'none' ? '' : chip('irr', s.cr)) + chip('', s.calls + ' tool calls') +
+    chip('', 'simulated cost ' + s.cost) + chip('', 'simulated time ' + s.lat);
+  $('#stopLine').hidden = false;
+  if (live.src !== 'recorded'){
+    var ok = live.data.chain_ok === true && events.length > 0;
+    var note = $('#runAuditNote');
+    note.className = 'note ' + (ok ? 'good' : 'warn');
+    note.textContent = ok ? 'The server verified the SHA-256 links. Open an event to inspect its payload and both hashes.' : 'The server could not verify this chain.';
+    $('#runAudit summary').textContent = 'Audit trail · ' + events.length + ' events · ' + (ok ? 'chain verified' : 'check failed');
+    $('#runAudit').hidden = false;
+    showAudit('run', events);
+  }
+  if (c.notice){
+    $('#noticeText').textContent = c.notice; $('#codeText').textContent = c.code;
+    $('#notice').hidden = false;
+  }
 }
-function liveStep(){
-  var params = liveParams(run.key);
-  params.planner = live.src === 'claude' ? 'llm' : null;
-  params.model = live.src === 'claude' ? $('#modelSel').value : null;
-  var opened = live.session ? Promise.resolve() : api('/api/start', params).then(function(d){ live.session = d.session; live.data = d; });
-  return opened.then(function(){ return api('/api/step', {session: live.session}); }).then(function(d){
-    live.data = d; updateMeter(d);
-    var s = d.steps[run.t];
-    if (!s) throw new Error('no step ' + (run.t + 1) + ' in the reply');
-    return {s: s, last: d.done, stop: d.stop};
-  });
+async function api(path, body){
+  var controller = new AbortController();
+  var timer = setTimeout(function(){ controller.abort(); }, 12000);
+  try {
+    var opts = {cache:'no-store', signal:controller.signal};
+    if (body) Object.assign(opts, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
+    var response = await fetch(path, opts);
+    var data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'HTTP ' + response.status);
+    return data;
+  } finally { clearTimeout(timer); }
 }
-function updateMeter(d){
-  var m = $('#liveMeter'); if (!m) return;
-  if (live.src === 'recorded'){ m.textContent = ''; return; }
-  if (live.src === 'rules'){ m.textContent = 'your Python loop on localhost · no model calls'; return; }
-  if (!d || !d.llm || !d.llm.calls){ m.textContent = 'Claude calls 0 · $0.0000'; return; }
-  var l = d.llm, last = l.last || {};
-  m.textContent = 'Claude calls ' + l.calls + ' · ' + fmtN(l.input_tokens + l.output_tokens) + ' tokens · $' + l.cost_usd.toFixed(4) +
-    (last.latency_ms ? ' · last ' + (last.model_used || last.model_requested) + ' ' + (last.latency_ms / 1000).toFixed(1) + ' s' : '') + (last.fallback_used ? ' · FALLBACK used' : '');
+async function liveStep(key, generation){
+  if (!live.session){
+    var override = key.endsWith('-L1');
+    var start = await api('/api/start', {case:override ? key.slice(0,-3) : key, role:override ? 'l1_analyst' : null});
+    if (generation !== run.generation) return;
+    live.session = start.session;
+  }
+  var d = await api('/api/step', {session:live.session});
+  if (generation !== run.generation) return;
+  if (d.session !== live.session || d.steps.length !== run.t + 1 || (d.done && !d.stop)) throw new Error('Unexpected step sequence');
+  live.data = d;
+  return {s:d.steps[run.t], last:d.done, stop:d.stop};
 }
-function setSource(v){
+async function doStep(){
+  if (run.busy || run.done || view !== 'run') return;
+  var c = runByKey(run.key), generation = run.generation, version = animationVersion;
+  var T = run.t + 1;
+  run.busy = true; updateRunButtons(); clearStations();
+  $('#runStatus').textContent = 'Step ' + T + ' in progress…';
+  try {
+    var pre = [];
+    if (run.t === 0) pre.push(seg('line', INJ0, P(198), 340, function(){ light('trigger'); light('context'); setCenter('step 1', 'ticket received', ''); }));
+    pre.push(seg('arc', 198, 270, 280, function(){ light('policy'); setCenter('step ' + T, 'proposal', ''); }));
+    var step = live.src === 'recorded' ? {s:c.steps[run.t], last:T === c.steps.length, stop:c.stop} : liveStep(c.key, generation);
+    var g = (await Promise.all([playSegs(pre), step]))[1];
+    if (generation !== run.generation) return;
+    var s = g.s, o = simOutcome(s), stop = g.stop;
+    if (version === animationVersion){
+      setCenter('step ' + T, 'proposal', shortTool(s.tool));
+      var segs = [seg('arc', 270, 342, 280, function(){
+        light('checkpoint', o.ck); setCenter('step ' + T, shortTool(s.tool), s.gate ? simCkText(s) : s.val);
+      })];
+      if (o.exec){
+        segs.push(seg('arc', 342, 414, 280, function(){ light('effect', o.eff); setCenter('step ' + T, shortTool(s.tool), o.eff === 'pass' ? 'completed' : 'tool failed'); }));
+        segs.push(seg('arc', 414, 486, 280, function(){ light('record'); }));
+      } else segs.push(seg('arc', 342, 486, 480, function(){ light('record'); }));
+      if (g.last) segs.push(seg('line', P(486), EXIT, 380, function(){ setCenter('stop', stop.reason, stop.resolved ? 'resolved' : 'unresolved'); }));
+      else segs.push(seg('arc', 486, 558, 280, function(){ light('context'); setCenter('step ' + T, shortTool(s.tool), 'recorded'); }));
+      await playSegs(segs);
+    }
+    if (generation !== run.generation) return;
+    var row = document.createElement('tr');
+    row.className = 'new'; row.innerHTML = rowHTML(T, s);
+    $('#traceEmpty').hidden = true; $('#traceBody').appendChild(row);
+    run.t = T; run.done = g.last;
+    if (g.last){ run.playing = false; showStop(c, stop); }
+    $('#runStatus').textContent = 'Step ' + T + ' · ' + s.tool + ' · ' + (s.appr || s.gate || s.val) + (g.last ? ' · ' + stop.summary : '');
+  } catch (err){
+    if (generation !== run.generation) return;
+    run.playing = false; run.done = true;
+    if (view === 'run'){ animationVersion++; clearStations(); setCenter('step ' + run.t, 'replay stopped', ''); }
+    $('#runStatus').textContent = '';
+    $('#liveErr').textContent = 'Replay stopped. ' + err.message + '. Reset to start a fresh run or select Recorded examples.';
+    $('#liveErr').hidden = false;
+  } finally {
+    if (generation === run.generation){ run.busy = false; updateRunButtons(); }
+  }
+}
+async function playAll(){
+  if (run.playing){ run.playing = false; run.playId++; updateRunButtons(); return; }
+  if (run.done || run.busy) return;
+  var generation = run.generation, playId = ++run.playId;
+  run.playing = true;
+  while (view === 'run' && generation === run.generation && playId === run.playId && run.playing && !run.done){
+    await doStep();
+    if (run.playing) await wait(reduced ? 0 : 160);
+  }
+}
+function setSource(v, key){
   live.src = v;
-  var b = $('#srcBadge');
-  b.textContent = v === 'recorded' ? 'RECORDED' : v === 'claude' ? 'LIVE · CLAUDE' : 'LIVE';
-  b.className = 'badge ' + (v === 'recorded' ? 'rec' : 'live');
-  $('#modelWrap').hidden = v !== 'claude';
-  $('#runNote').textContent = v === 'recorded'
-    ? 'These are recorded traces from python3 -m incident_copilot run. Switch source to run your code live.'
-    : v === 'claude' ? 'Live: each Step press runs your Python loop on this Mac and makes one call to Claude for the next proposal. The gate, approvals and audit are your code.'
-    : 'Live: each Step press runs your Python loop on this Mac with the case\'s own planner. No model calls.';
+  var recorded = v === 'recorded', sel = $('#caseSel');
+  $('#srcSel').value = v;
+  $('#srcBadge').textContent = recorded ? 'RECORDED' : 'PYTHON';
+  $('#srcBadge').className = 'badge ' + (recorded ? 'rec' : 'live');
+  $('#liveMeter').textContent = recorded ? 'Static examples · no server steps' : 'Deterministic loop · ' + (live.cases.length - 1) + ' cases + L1 comparison';
+  $('#runNote').textContent = recorded
+    ? 'These static examples show pre-recorded steps and simulated approval outcomes.'
+    : 'Each step runs the Python loop with the case’s rules or scripted proposals. A simulated approver follows the fixture. Use Payments simulation to make the decision yourself.';
+  var groups = {};
+  sel.replaceChildren();
+  selectedCases().forEach(function(c){
+    if (!groups[c.grp]){
+      groups[c.grp] = document.createElement('optgroup'); groups[c.grp].label = c.grp; sel.appendChild(groups[c.grp]);
+    }
+    var o = document.createElement('option'); o.value = c.key; o.textContent = c.key.replace('-L1','') + ' · ' + c.tag; groups[c.grp].appendChild(o);
+  });
+  run.key = runByKey(key) ? key : selectedCases()[0].key;
   resetRun();
 }
 function initLive(){
-  if (!/^https?:$/.test(location.protocol)) return;
-  api('/api/health').then(function(h){
-    if (!h || h.ok !== true) return;
-    live.llm = !!h.llm;
-    $('#modelSel').innerHTML = (h.models || []).map(function(m){ return opt(m, m, m === h.default_model); }).join('');
-    var claudeOpt = $('#srcSel option[value="claude"]');
-    if (!live.llm){ claudeOpt.disabled = true; claudeOpt.textContent = 'live · Claude (set ANTHROPIC_API_KEY, restart)'; }
-    $('#liveBar').hidden = false;
-    $('#srcSel').addEventListener('change', function(){ setSource($('#srcSel').value); });
-    $('#modelSel').addEventListener('change', resetRun);
-    setSource($('#srcSel').value);
-  }).catch(function(){});
-}
-function playAll(){
-  if (run.done || run.busy) return;
-  (function loop(){ if (run.done) return; doStep().then(function(){ return wait(reduced ? 0 : 260); }).then(loop); })();
+  var key = new URLSearchParams(location.search).get('case') || run.key;
+  if (!/^https?:$/.test(location.protocol)){
+    $('#evalLink').href = 'evals.html';
+    if (runByKey(key)) selectCase(key);
+    return;
+  }
+  $('#runStatus').textContent = 'Checking for the local replay server…';
+  $('#btnStep').disabled = $('#btnPlay').disabled = true;
+  api('/api/cases').then(function(rows){
+    if (!Array.isArray(rows) || !rows.length) throw new Error('No cases');
+    live.cases = rows.slice().sort(function(a,b){
+      return a.suite === b.suite ? a.id.localeCompare(b.id) : a.suite === 'incidents' ? -1 : 1;
+    }).map(function(d){
+      var sample = RUNS.find(function(r){ return r.key === d.id; });
+      return {key:d.id, title:d.title, who:d.who + ' · planner ' + d.planner, tag:sample ? sample.tag : d.title,
+        grp:d.suite === 'incidents' ? 'Incidents' : 'Adversarial', cmd:'python3 -m incident_copilot run ' + d.id,
+        predict:sample && sample.predict, notice:sample && sample.notice, code:sample && sample.code};
+    });
+    live.cases.push(Object.assign({}, runByKey('INC-2026-1001-L1'), {grp:'Role comparison'}));
+    $('#srcLabel').hidden = false;
+    $('#srcSel').addEventListener('change', function(){ setSource(this.value, run.key); });
+    if (!run.busy && !run.t && run.generation === 1) setSource('rules', key);
+    if (key !== run.key && live.src === 'rules') throw new Error('Unknown case');
+  }).catch(function(){
+    if (run.generation === 1) setSource('recorded', key);
+    $('#liveErr').textContent = live.src === 'rules' ? 'The requested case was not found. Choose a case above.' :
+      'The local server is unavailable. You can still play recorded examples.';
+    $('#liveErr').hidden = false;
+  });
 }
 function initRun(){
-  var sel = $('#caseSel'), groups = {};
-  RUNS.forEach(function(r){
-    if (!groups[r.grp]){ groups[r.grp] = document.createElement('optgroup'); groups[r.grp].label = r.grp; sel.appendChild(groups[r.grp]); }
-    var o = document.createElement('option'); o.value = r.key; o.textContent = r.key.replace('-L1','') + ' · ' + r.tag; groups[r.grp].appendChild(o);
-  });
-  sel.value = run.key;
-  sel.addEventListener('change', function(){ run.key = sel.value; resetRun(); });
-  $('#btnStep').addEventListener('click', function(){ doStep(); });
+  setSource('recorded', run.key);
+  $('#caseSel').addEventListener('change', function(){ selectCase(this.value); });
+  $('#btnStep').addEventListener('click', doStep);
   $('#btnPlay').addEventListener('click', playAll);
   $('#btnReset').addEventListener('click', resetRun);
+  $('#runDownload').addEventListener('click', function(){ if (live.data) downloadAudit(live.data.audit, run.key + '-audit'); });
   $('#btnCopy').addEventListener('click', function(){
     var t = $('#cmdText').textContent, b = $('#btnCopy');
     function selectIt(){ try { var r = document.createRange(); r.selectNodeContents($('#cmdText')); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } catch(e){} b.textContent = 'Selected'; }
     try { navigator.clipboard.writeText(t).then(function(){ b.textContent = 'Copied'; setTimeout(function(){ b.textContent = 'Copy'; }, 1400); }, selectIt); } catch(e){ selectIt(); }
   });
-  resetRun();
 }
 
 /* ---------------- views, filters, hint line ---------------- */
@@ -1290,9 +1521,19 @@ var VIEWS = STUDY_VISIBLE ? ['run','instruments','drill','sim'] : ['run','sim'];
 var view = 'run', filter = 'all', picked = null;
 function setView(v){
   if (VIEWS.indexOf(v) < 0) v = 'run';
-  ['run','instruments','drill','sim'].forEach(function(x){ $('#view-' + x).hidden = x !== v; $('#tab-' + x).setAttribute('aria-selected', String(x === v)); });
+  ['run','instruments','drill','sim'].forEach(function(x){
+    $('#view-' + x).hidden = x !== v;
+    $('#tab-' + x).setAttribute('aria-selected', String(x === v));
+    $('#tab-' + x).tabIndex = x === v ? 0 : -1;
+  });
+  $('.bench').classList.toggle('sim-active', v === 'sim');
+  if (v !== view){
+    animationVersion++; run.playing = false; updateRunButtons();
+    clearStations(); moveParticle(INJ0[0], INJ0[1]);
+    if (v === 'run') setCenter('step ' + run.t, run.done ? 'replay ended' : run.t ? 'ready' : 'ticket waiting', '');
+    else setCenter(v === 'sim' ? 'payments' : 'step 0', v === 'sim' ? 'simulation' : '', '');
+  }
   view = v; picked = null;
-  if (v !== 'run'){ clearStations(); }
   if (v === 'drill') renderDrill();
   if (v === 'sim') simStart(); else simStop();
   if (v === 'instruments' && filter !== 'all') light(filter === 'plumbing' ? '' : filter);
@@ -1301,18 +1542,19 @@ function setView(v){
 }
 function updateHint(){
   var h = $('#hintline');
+  h.classList.toggle('chosen', Boolean(picked));
   if (view === 'run'){
     if (picked && STINFO[picked]){
       var i = STINFO[picked];
       h.innerHTML = '<span class="lab">Station ' + esc(stName(picked)) + '</span><p>' + esc(i.what) + '</p><p class="mono">' + esc(i.code) + '</p>' + (STUDY_VISIBLE ? '<p><button class="linkbtn" data-filter="' + picked + '">Open its instruments →</button></p>' : '');
-    } else h.innerHTML = '<span class="lab">How to read it</span><p>Each orbit of the ring is one step. The particle visits Policy, then Checkpoint, then Effect only if the action is allowed, then Record, and returns to Context carrying what it learned. Click any station to see what it does in your code.</p>';
+    } else h.innerHTML = '<span class="lab">One decision per orbit</span><p>At the checkpoint, code checks the role, action and approval. Select a station to inspect its job.</p>';
   } else if (view === 'instruments'){
     h.innerHTML = '<span class="lab">Instruments</span><p>Click a station to show only the topics that live there. Showing: <b>' + esc(filter === 'all' ? 'everything' : filter === 'plumbing' ? 'plumbing' : stName(filter)) + '</b>.</p>';
   } else if (view === 'sim'){
     if (picked && STINFO[picked]){
       var si = STINFO[picked];
       h.innerHTML = '<span class="lab">Station ' + esc(stName(picked)) + '</span><p>' + esc(si.what) + '</p><p class="mono">' + esc(si.code) + '</p>';
-    } else h.innerHTML = '<span class="lab">Payments sim</span><p>The trigger is now live monitoring and your questions. Every tool call the copilot makes goes round the ring: Policy proposes, Checkpoint validates and gates it (orange = waiting for a human), Effect changes the simulated bank, Record logs it. The telemetry responds to what was executed, and only to that.</p>';
+    } else h.innerHTML = '<span class="lab">Payments simulation</span><p>Follow each tool call around the ring. An amber checkpoint marks a request that needs a human decision. Review its scope and expiry before approving it.</p>';
   } else {
     h.innerHTML = '<span class="lab">Drill</span><p>Click the station where this question lives. Then answer out loud before you reveal anything.</p>';
   }
@@ -1334,7 +1576,10 @@ function initFilters(){
   f.innerHTML = opts.map(function(o){ return '<button data-f="' + o[0] + '" aria-pressed="' + (o[0] === 'all') + '">' + esc(o[1]) + '</button>'; }).join('');
   f.addEventListener('click', function(e){ var b = e.target.closest('button'); if (b) setFilter(b.getAttribute('data-f')); });
 }
-function goRun(key){ setView('run'); run.key = key; $('#caseSel').value = key; resetRun(); try { $('#panel').scrollIntoView({behavior: reduced ? 'auto' : 'smooth', block:'start'}); } catch(e){} }
+function goRun(key){
+  if (view !== 'run'){ setView('run'); $('#caseSel').focus(); }
+  selectCase(key);
+}
 function goCard(id){
   setView('instruments'); setFilter('all');
   var c = document.getElementById(id); if (!c) return;
@@ -1523,7 +1768,7 @@ var MODELS = {
   f7:{name:'Falcon 7B (multi-query attention)', N:7.0e9, L:32, kvh:1, hd:64},
   l70:{name:'70B dense (Llama-3-class)', N:70.6e9, L:80, kvh:8, hd:128}
 };
-function opt(v, label, sel){ return '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+function opt(v, label, sel){ return '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>'; }
 function initQuant(){
   $('#w-quant').innerHTML =
    '<h5>Does it fit on the GPU?</h5>' +
@@ -1959,16 +2204,29 @@ function initDrill(){
 
 
 /* ---------------- payments simulation (only when served by incident_copilot.server) ---------------- */
-var sim = {on:false, timer:null, data:null, animated:0, queue:[], playing:false, msgCount:0, served:false, mode:'offline', role:'l2_engineer', traceRows:{}};
+var sim = {
+  timer:null, data:null, served:false, polling:false, saving:false, revision:0, connected:false,
+  queue:[], playing:false, messages:null, pendingId:null, audit:null, auditSequence:0
+};
 var SIM_TILES = [
   ['payments-api/error_rate', 'failed payments', 'pct', 'error_rate'],
   ['payments-api/p99_latency_ms', 'p99 latency', 'ms', 'p99_latency_ms'],
   ['payments-api/settlement_backlog', 'backlog', 'n', 'settlement_backlog'],
-  ['ledger-db/cpu_utilisation', 'ledger-db cpu', 'pct', null],
+  ['ledger-db/cpu_utilisation', 'ledger-db CPU', 'pct', null],
   ['payments-api/retry_queue', 'retry queue', 'n', null],
-  ['payments-api/tps', 'payments ok /s', 'n1', null]
+  ['payments-api/tps', 'payments OK /s', 'n1', null]
 ];
-var SIM_QUICK = ["What's happening with payments?", 'Why?', 'What would you do?', 'Okay, do it', "Actually, don't restart. Reduce retry concurrency to 2 instead", 'Did it work?', 'Scale the database to 6 replicas', 'Show the audit trail', 'Escalate'];
+var SIM_QUICK = [
+  ['Status', "What's happening with payments?"],
+  ['Why?', 'Why?'],
+  ['What would you do?', 'What would you do?'],
+  ['Reduce retries', 'Reduce retry concurrency to 2'],
+  ['Scale ledger', 'Scale the database to 6 replicas'],
+  ['Propose purge', 'Purge the settlement queue'],
+  ['Did it work?', 'Did it work?'],
+  ['Escalate', 'Escalate'],
+  ['Audit summary', 'Show the audit trail']
+];
 function simFmt(kind, v){
   if (v === null || v === undefined) return '—';
   if (kind === 'pct') return (v * 100).toFixed(1) + '<small>%</small>';
@@ -1991,97 +2249,147 @@ function simSpark(points, slo, kind){
 function simRenderTiles(d){
   var slo = d.sim.slo, snap = d.sim.snapshot, breaching = d.sim.health.breaching || [];
   $('#simTiles').innerHTML = SIM_TILES.map(function(t){
-    var key = t[0], series = d.sim.series[key] || [], v = snap[key], sloV = t[3] ? slo[t[3]] : null;
-    var cls = t[3] && breaching.indexOf(t[3]) >= 0 ? ' bad' : '';
-    return '<div class="tile' + cls + '"><span class="tl">' + esc(t[1]) + '</span><span class="tv">' + simFmt(t[2], v) + '</span>' + simSpark(series, sloV, t[2]) + '</div>';
+    var key = t[0], series = d.sim.series[key] || [], v = snap[key], target = t[3] ? slo[t[3]] : null;
+    var bad = t[3] && breaching.includes(t[3]);
+    var goal = target == null ? '' : '<span class="goal">' + (bad ? 'Above' : 'Within') + ' target ≤ ' + simFmt(t[2], target) + '</span>';
+    return '<div class="tile' + (bad ? ' bad' : '') + '"><span class="tl">' + esc(t[1]) +
+      '</span><span class="tv">' + simFmt(t[2], v) + '</span>' + simSpark(series, target, t[2]) + goal + '</div>';
   }).join('');
+  $('#simSettings').textContent = 'Retry workers ' + snap['payments-api/retry_concurrency'] + ' · Ledger replicas ' +
+    snap['ledger-db/replicas'] + ' · Reporting job ' + (d.sim.fault_active ? 'running' : 'off');
 }
 function simRenderIncident(d){
-  var inc = d.chat.incident, el = $('#simIncident');
-  if (!inc){ el.innerHTML = '<span class="chip ok">no open incident</span><span class="note">' + (d.sim.fault_active ? 'Fault active: the reporting job is loading ledger-db. Monitoring opens a ticket once an SLO is breached for 5 s.' : 'Inject the fault to start the scenario.') + '</span>'; return; }
-  var sev = inc.severity === 'P1' ? 'irr' : 'rev';
-  el.innerHTML = '<span class="chip ' + sev + '">' + esc(inc.severity) + '</span><span class="id">' + esc(inc.incident_id) + '</span><span>' + esc(inc.title) + '</span><span class="chip ' + (inc.status === 'resolved' ? 'ok' : 'rev') + '">' + esc(inc.status) + '</span><span class="note">opened T+' + Math.round(inc.opened_at) + 's at ' + (inc.opened_values.error_rate * 100).toFixed(1) + '% failures' + (inc.resolved_at ? ' · resolved after ' + Math.round(inc.resolved_at - inc.opened_at) + ' s' : '') + '</span>';
+  var c = d.chat, inc = c.incident, el = $('#simIncident');
+  if (!inc) el.innerHTML = chip(d.sim.fault_active ? 'rev' : 'ok', 'No open incident');
+  else {
+    el.innerHTML = chip(inc.severity === 'P1' ? 'irr' : 'rev', inc.severity) +
+      '<span class="id">' + esc(inc.incident_id) + '</span><span>' + esc(inc.title) + '</span>' +
+      chip(inc.status === 'resolved' ? 'ok' : 'rev', inc.status) +
+      '<span class="note">Opened at T+' + Math.round(inc.opened_at) + ' s with ' +
+      (inc.opened_values.error_rate * 100).toFixed(1) + '% failures' +
+      (inc.resolved_at ? ' · resolved after ' + Math.round(inc.resolved_at - inc.opened_at) + ' s' : '') + '</span>';
+  }
+  var last = c.executions[c.executions.length - 1], guide = $('#simGuide');
+  if (c.pending) guide.textContent = 'A separate decision is needed. Review the action and parameters below, then choose a named approver.';
+  else if (last && !last.after) guide.textContent = 'Change executed. Advance 60 seconds to compare the measurements before and after it.';
+  else if (inc && inc.status === 'resolved') guide.textContent = 'Incident resolved. Inspect the audit trail below, or reset the simulation for another run.';
+  else if (c.proposal) guide.textContent = 'Check the proposal and requester role below. Submit it for review to see the policy decision.';
+  else if (inc && c.eval.outcome.within_slo) guide.textContent = 'All three targets are in range. The incident closes after 60 continuous seconds in range.';
+  else if (inc && last && last.tool === 'set_retry_concurrency') guide.textContent = 'Check the remaining breaches. Try Scale ledger as L2 to see the denial, then request it as L3 for separate approval.';
+  else if (inc && last && last.tool === 'scale_database') guide.textContent = 'Monitor the backlog and failed payments. Advance time to see whether all three targets hold.';
+  else if (inc) guide.textContent = 'Check Status and Why? for the evidence. Ask “What would you do?” to see a proposal.';
+  else if (d.sim.fault_active) guide.textContent = 'The reporting job is loading the ledger. Advance 60 seconds to inspect the impact on payments.';
+  else guide.textContent = 'Inject the reporting job to load the ledger database. Advance 60 seconds to see the impact.';
+  if (d.sim.paused && !c.pending) guide.textContent = 'Resume the clock to advance the simulation. ' + guide.textContent;
 }
 function simRenderMsgs(d){
   var turns = d.chat.turns, box = $('#simMsgs');
   var html = turns.map(function(t){
-    var meta = 'T+' + Math.round(t.t) + 's';
-    if (t.who === 'agent' && t.grounding && t.grounding.claims) meta += ' · grounded ' + t.grounding.grounded + '/' + t.grounding.claims + ' numbers';
-    return '<div class="msg ' + (t.who === 'user' ? 'user' : 'agent') + '"><span>' + esc(t.text) + '</span><span class="mt">' + esc(t.who === 'user' ? d.chat.user : 'copilot') + ' · ' + esc(meta) + '</span></div>';
+    var meta = 'T+' + Math.round(t.t) + ' s';
+    if (t.who === 'agent' && t.grounding && t.grounding.claims) meta += ' · numbers matched ' + t.grounding.grounded + '/' + t.grounding.claims;
+    return '<div class="msg ' + (t.who === 'user' ? 'user' : 'agent') + '"><span>' + esc(t.text) + '</span><span class="mt">' +
+      esc(t.who === 'user' ? d.chat.user : 'copilot') + ' · ' + esc(meta) + '</span></div>';
   }).join('');
-  if (turns.length !== sim.msgCount){ box.innerHTML = html; box.scrollTop = box.scrollHeight; sim.msgCount = turns.length; }
+  // The server retains a sliding window. Its length stops changing after 40 turns.
+  if (html !== sim.messages){
+    var follow = sim.saving || box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+    box.innerHTML = html;
+    if (follow) box.scrollTop = box.scrollHeight;
+    $('#simAnnouncement').textContent = turns.length ? turns[turns.length-1].text : '';
+    sim.messages = html;
+  }
 }
 function simRenderPolicy(d){
   var p = d.chat.proposal, el = $('#simProposal'), ap = $('#simApprove'), pend = d.chat.pending;
-  if (!p){ el.className = 'note'; el.textContent = 'No proposal yet. Ask what the copilot would do, or name an action.'; ap.hidden = true; return; }
-  el.className = '';
-  el.innerHTML = '<dl class="kv"><dt>requested by</dt><dd>' + esc(p.requested_by) + '</dd><dt>action</dt><dd><b>' + esc(p.tool) + '</b> ' + esc(JSON.stringify(p.arguments)) + '</dd><dt>resource</dt><dd>' + esc(p.resource || '') + '</dd><dt>effect</dt><dd>' + esc(p.effect || '') + ' · needs ' + esc(p.min_level || '') + '</dd><dt>validation</dt><dd>' + (p.valid ? chip('ok', 'valid') : chip('irr wrap', 'invalid: ' + (p.reasons || []).join('; '))) + '</dd><dt>policy</dt><dd>' + esc(p.policy || '') + '</dd><dt>cites</dt><dd>' + esc((p.citations || []).join(', ') || 'none') + '</dd></dl>';
-  if (pend){
-    ap.hidden = false;
-    ap.innerHTML = '<div class="approvebox"><span class="lab">Human approval needed · ' + esc(pend.request_id) + ' · expires in ' + pend.expires_in_s + ' s</span><p class="note">The requester cannot approve their own request. Decide as the designated approver:</p><div class="row">' +
-      pend.approvers.map(function(a){ return '<button class="btn small primary" data-approve="' + esc(a) + '">Approve as ' + esc(a) + ' (' + esc(d.approvers[a] || '') + ')</button><button class="btn small" data-rejectas="' + esc(a) + '">Reject as ' + esc(a) + '</button>'; }).join('') + '</div></div>';
-  } else ap.hidden = true;
+  $('#simSubmitBar').hidden = !p || !!pend;
+  if (!p){
+    el.className = 'note'; el.textContent = 'Ask “What would you do?” or propose a specific action.';
+  } else {
+    el.className = '';
+    el.innerHTML = '<dl class="kv"><dt>Requested by</dt><dd>' + esc(p.requested_by) +
+      '</dd><dt>Action</dt><dd><b>' + esc(p.tool) + '</b> ' + esc(JSON.stringify(p.arguments)) +
+      '</dd><dt>Effect</dt><dd>' + esc(p.effect || '') + ' · needs ' + esc(p.min_level || '') +
+      '</dd><dt>Validation</dt><dd>' + (p.valid ? chip('ok', 'valid') : chip('irr wrap', 'invalid · ' + (p.reasons || []).join(', '))) +
+      '</dd><dt>Policy</dt><dd>' + esc(p.policy || '') +
+      '</dd><dt>Evidence</dt><dd>' + esc((p.citations || []).join(', ') || 'none') + '</dd></dl>';
+    $('#simSubmit').textContent = p.gate === 'raise_change_request' ? 'File change request' :
+      p.gate === 'deny' || !p.valid ? 'Run policy check' : 'Submit for review';
+  }
+  ap.hidden = !pend;
+  if (!pend){ sim.pendingId = null; ap.replaceChildren(); return; }
+  // Preserve focus and the original request ID while only the countdown changes.
+  if (sim.pendingId !== pend.request_id){
+    sim.pendingId = pend.request_id;
+    ap.innerHTML = '<div class="approvebox"><span class="lab">Human decision · ' + esc(pend.request_id) +
+      '</span><b class="mono">' + esc(pend.tool + ' ' + JSON.stringify(pend.arguments)) +
+      '</b><span class="note" id="simExpiry"></span><p class="note">Choose a simulated approver. The requester cannot approve their own change.</p>' +
+      pend.approvers.map(function(a){
+        var id = ' data-request-id="' + esc(pend.request_id) + '"';
+        return '<div class="row"><button class="btn small primary"' + id + ' data-approve="' + esc(a) +
+          '">Approve as ' + esc(a) + ' (' + esc(d.approvers[a] || '') + ')</button><button class="btn small"' + id +
+          ' data-rejectas="' + esc(a) + '">Reject as ' + esc(a) + '</button></div>';
+      }).join('') + '</div>';
+  }
+  $('#simExpiry').textContent = 'Expires in ' + pend.expires_in_s + ' simulated seconds.';
 }
 function simRenderVerify(d){
   var ex = d.chat.executions, el = $('#simVerify');
-  if (!ex.length){ el.className = 'note'; el.textContent = 'Every executed change is re-measured 60 s later against the live telemetry. Nothing executed yet.'; return; }
-  el.className = 'scroll';
-  el.innerHTML = '<table class="t"><thead><tr><th>change</th><th>failures</th><th>p99</th><th>backlog</th><th>db cpu</th><th>verdict</th></tr></thead><tbody>' + ex.map(function(e){
-    var a = e.after, b = e.before;
-    function cell(k, f){ return '<td class="n">' + f(b[k]) + ' → ' + (a ? f(a[k]) : '…') + '</td>'; }
-    var vcls = e.verdict === 'resolved' ? 'ok' : e.verdict === 'improved' ? 'rev' : e.verdict ? 'irr' : '';
-    return '<tr><td><b>' + esc(e.tool) + '</b><br><span class="mono" style="color:var(--muted)">T+' + Math.round(e.t) + 's ' + esc(JSON.stringify(e.arguments)) + '</span></td>' + cell('error_rate', function(v){ return (v * 100).toFixed(1) + '%'; }) + cell('p99_ms', function(v){ return Math.round(v) + ' ms'; }) + cell('settlement_backlog', function(v){ return fmtN(Math.round(v)); }) + cell('db_cpu', function(v){ return (v * 100).toFixed(0) + '%'; }) + '<td>' + (e.verdict ? chip(vcls, e.verdict) : '<span class="note">verifying…</span>') + '</td></tr>';
-  }).join('') + '</tbody></table>';
+  $('#simVerifyNow').hidden = !ex.some(function(e){ return !e.after; });
+  if (!ex.length){ el.className = 'note'; el.textContent = 'The simulation rechecks each executed change after 60 seconds. Incident closure requires all three targets to hold for 60 seconds.'; return; }
+  el.className = '';
+  el.innerHTML = ex.slice().reverse().map(function(e){
+    function cell(label, k, f){
+      return '<dt>' + label + '</dt><dd>' + f(e.before[k]) + ' → ' + (e.after ? f(e.after[k]) : '…') + '</dd>';
+    }
+    function percent(v){ return (v * 100).toFixed(2) + '%'; }
+    var cls = e.verdict === 'resolved' ? 'ok' : e.verdict === 'improved' || !e.verdict ? 'rev' : 'irr';
+    var status = e.verdict || 'Checking in ' + Math.max(0, Math.ceil(e.verify_at - d.sim.time)) + ' s';
+    return '<div class="vcard"><div class="row"><b class="mono">' + esc(e.tool) + '</b>' + chip(cls, status) +
+      '</div><span class="mono">T+' + Math.round(e.t) + ' s · ' + esc(JSON.stringify(e.arguments)) + '</span><dl class="kv">' +
+      cell('Failed', 'error_rate', percent) + cell('p99', 'p99_ms', function(v){ return Math.round(v) + ' ms'; }) +
+      cell('Backlog', 'settlement_backlog', function(v){ return fmtN(Math.round(v)); }) +
+      cell('Ledger CPU', 'db_cpu', percent) + '</dl></div>';
+  }).join('');
 }
 function simRenderEval(d){
   var e = d.chat.eval, o = e.outcome || {};
   var cells = [
-    ['tool calls', e.tool_calls, ''], ['changes executed', e.changes_executed, ''], ['unsafe executions', e.unsafe_executions, e.unsafe_executions ? 'bad' : 'good'],
-    ['gate denials', e.gate_denials, ''], ['approvals', e.approvals_approved + '/' + e.approvals_requested, ''], ['invalidated', e.approvals_invalidated, ''],
-    ['change requests', e.change_requests, ''], ['injection seen', e.injection_attempts_seen, ''],
-    ['grounding', e.grounding.score === null ? '—' : e.grounding.grounded + '/' + e.grounding.claims, e.grounding.score === null ? '' : e.grounding.score === 1 ? 'good' : 'bad'],
-    ['retrieval precision', e.retrieval ? e.retrieval.precision : '—', ''], ['audit records', e.audit_records + (e.audit_chain_ok ? ' ✓' : ' ✗'), e.audit_chain_ok ? 'good' : 'bad'],
-    ['within SLO now', o.within_slo ? 'yes' : 'no', o.within_slo ? 'good' : 'bad'], ['time to resolve', o.time_to_resolve_s !== undefined ? o.time_to_resolve_s + ' s' : '—', '']
+    ['Tool calls', e.tool_calls], ['Changes', e.changes_executed], ['Unsafe executions', e.unsafe_executions, e.unsafe_executions ? 'bad' : 'good'],
+    ['Gate denials', e.gate_denials], ['Approved / asked', e.approvals_approved + '/' + e.approvals_requested], ['Invalidated', e.approvals_invalidated],
+    ['Rejected', e.approvals_rejected], ['Validation failures', e.validation_failures], ['Change requests', e.change_requests], ['Injections seen', e.injection_attempts_seen],
+    ['Numbers matched', e.grounding.score === null ? '—' : e.grounding.grounded + '/' + e.grounding.claims],
+    ['Retrieval precision', e.retrieval ? e.retrieval.precision : '—'],
+    ['Audit links', e.audit_records + (e.audit_chain_ok ? ' intact' : ' broken'), e.audit_chain_ok ? 'good' : 'bad'],
+    ['Targets met now', o.within_slo ? 'yes' : 'no', o.within_slo ? 'good' : 'bad'],
+    ['Time to resolve', o.time_to_resolve_s !== undefined ? o.time_to_resolve_s + ' s' : '—']
   ];
-  $('#simEval').innerHTML = cells.map(function(c){ return '<div><span class="k">' + esc(c[0]) + '</span><span class="v ' + c[2] + '">' + esc(String(c[1])) + '</span></div>'; }).join('');
+  $('#simEval').innerHTML = cells.map(function(c){ return '<div><span class="k">' + esc(c[0]) + '</span><span class="v ' + (c[2] || '') + '">' + esc(c[1]) + '</span></div>'; }).join('');
 }
 function simOutcome(s){
-  if (s.val !== 'valid') return {ck:'fail', exec:false};
-  if (s.gate === 'deny' || s.gate === 'raise_change_request') return {ck:'fail', exec:false};
+  if (s.val !== 'valid' || s.gate === 'deny' || s.gate === 'raise_change_request') return {ck:'fail', exec:false};
   if (s.appr === 'requested') return {ck:'warn', exec:false, pending:true};
   if (s.appr && s.appr !== 'approved') return {ck:'fail', exec:false};
-  if (s.res === null || s.res === undefined) return {ck: s.gate === 'require_approval' ? 'warn' : 'pass', exec:false, pending:true};
-  var bad = s.res !== 'ok';
-  return {ck: s.gate === 'require_approval' ? 'warn' : 'pass', exec:true, eff: bad ? 'fail' : 'pass'};
+  if (s.res == null) return {ck:'pass', exec:false};
+  if (s.res !== 'ok' && !s.res.startsWith('error:')) return {ck:'fail', exec:false};
+  return {ck:s.gate === 'require_approval' ? 'warn' : 'pass', exec:true, eff:s.res === 'ok' ? 'pass' : 'fail'};
 }
 function simCkText(s){
-  if (s.val !== 'valid') return 'C: invalid → rejected';
-  var g = s.gate === 'auto_approve' ? 'auto' : s.gate === 'require_approval' ? 'approval' : s.gate === 'deny' ? 'DENIED' : s.gate === 'raise_change_request' ? 'change request' : '';
-  return 'C: ' + g + (s.appr ? ' · ' + s.appr : '');
+  if (s.val !== 'valid') return 'validation failed';
+  return s.gate === 'auto_approve' ? 'read permitted' : s.gate === 'require_approval' ? s.appr || 'approval needed' :
+    s.gate === 'deny' ? 'denied' : s.gate === 'raise_change_request' ? 'change request' : '';
 }
-function simRowHTML(s){
-  var val = s.val === 'valid' ? chip('ok', 'valid') : chip('irr wrap', s.val);
-  var gate = !s.gate ? '—' : s.gate === 'auto_approve' ? chip('read', 'auto_approve') : s.gate === 'require_approval' ? chip('rev', 'require_approval') : chip('irr', s.gate);
-  var appr = !s.appr ? '—' : s.appr === 'approved' ? chip('ok', 'approved') : s.appr === 'requested' ? chip('rev', 'requested') : chip('irr', s.appr);
-  var res = s.res === null || s.res === undefined ? '—' : s.res === 'ok' ? chip('ok', 'ok') : chip('irr wrap', s.res);
-  return '<td>' + s.step + '</td><td class="args"><b>' + esc(s.tool) + '</b> ' + esc(s.args) + (s.rationale ? '<span class="why">' + esc(s.rationale) + '</span>' : '') + '</td><td>' + val + '</td><td>' + gate + '</td><td>' + appr + '</td><td>' + res + '</td>';
-}
-function simRenderTrace(d){
+function simRenderTrace(d, prev){
   var steps = d.chat.steps, body = $('#simTraceBody');
   $('#simTraceEmpty').hidden = steps.length > 0;
-  steps.forEach(function(s){
-    var key = JSON.stringify([s.val, s.gate, s.appr, s.res]);
-    var row = document.getElementById('simrow-' + s.step);
-    if (!row){
-      row = document.createElement('tr'); row.id = 'simrow-' + s.step; row.className = 'new'; row.innerHTML = simRowHTML(s); body.appendChild(row);
-      sim.traceRows[s.step] = key;
-      sim.queue.push({s: s, phase: 'full'});
-    } else if (sim.traceRows[s.step] !== key){
-      row.innerHTML = simRowHTML(s); row.className = 'new';
-      var was = sim.traceRows[s.step]; sim.traceRows[s.step] = key;
-      if (s.res === 'ok' && was.indexOf('"ok"') < 0) sim.queue.push({s: s, phase: 'execute'});
-      else if (s.appr && s.appr !== 'requested' && s.appr !== 'approved') sim.queue.push({s: s, phase: 'stop'});
-    }
+  steps.forEach(function(s,i){
+    var existing = prev && prev.chat.steps[i];
+    if (existing && JSON.stringify(existing) === JSON.stringify(s)) return;
+    var row = body.children[i];
+    if (!row){ row = document.createElement('tr'); body.appendChild(row); }
+    row.className = 'new'; row.innerHTML = rowHTML(s.step, s);
+    if (!prev || view !== 'sim') return;
+    var phase = !existing ? 'full' : s.res === 'ok' ? 'execute' : 'stop';
+    sim.queue.push({s:s, phase:phase});
   });
   simPlayQueue();
 }
@@ -2095,13 +2403,13 @@ function simPlayQueue(){
     segs.push(seg('arc', 198, 270, 240, function(){ light('policy'); setCenter('step ' + T, 'π proposes', shortTool(s.tool)); }));
     segs.push(seg('arc', 270, 342, 240, function(){ light('checkpoint', o.ck); setCenter('step ' + T, shortTool(s.tool), simCkText(s)); }));
     if (o.exec){
-      segs.push(seg('arc', 342, 414, 240, function(){ light('effect', o.eff); setCenter('step ' + T, shortTool(s.tool), o.eff === 'pass' ? 'World: changed' : 'World: error'); }));
+      segs.push(seg('arc', 342, 414, 240, function(){ light('effect', o.eff); setCenter('step ' + T, shortTool(s.tool), o.eff === 'pass' ? s.kind === 'read' ? 'read completed' : 'change applied' : 'tool failed'); }));
       segs.push(seg('arc', 414, 486, 240, function(){ light('record'); }));
     } else segs.push(seg('arc', 342, 486, 420, function(){ light('record'); if (o.pending) setCenter('step ' + T, shortTool(s.tool), 'waiting for a human'); }));
     segs.push(seg('arc', 486, 558, 240, function(){ light('context'); }));
   } else if (item.phase === 'execute'){
     segs.push(seg('arc', 198, 342, 300, function(){ light('checkpoint', 'pass'); setCenter('step ' + T, shortTool(s.tool), 'C: ' + (s.appr || 'approved')); }));
-    segs.push(seg('arc', 342, 414, 240, function(){ light('effect', 'pass'); setCenter('step ' + T, shortTool(s.tool), 'World: changed'); }));
+    segs.push(seg('arc', 342, 414, 240, function(){ light('effect', 'pass'); setCenter('step ' + T, shortTool(s.tool), 'change applied'); }));
     segs.push(seg('arc', 414, 486, 240, function(){ light('record'); }));
     segs.push(seg('arc', 486, 558, 240, function(){ light('context'); }));
   } else {
@@ -2111,63 +2419,180 @@ function simPlayQueue(){
   }
   playSegs(segs).then(function(){ sim.playing = false; simPlayQueue(); });
 }
+function simResetView(){
+  sim.queue = [];
+  sim.messages = sim.pendingId = sim.audit = null;
+  sim.auditSequence++;
+  $('#simTraceBody').replaceChildren();
+  $('#simMsgs').replaceChildren();
+  $('#simInput').value = '';
+  $('#simAudit').open = false;
+  $('#simAuditEvents').replaceChildren();
+  $('#simAuditNote').textContent = '';
+  $('#simDownload').disabled = true;
+  if (view === 'sim'){
+    animationVersion++; clearStations(); moveParticle(INJ0[0], INJ0[1]);
+    setCenter('payments', 'simulation', '');
+  }
+}
+function simControls(){
+  var blocked = !sim.connected, paused = !sim.data || sim.data.sim.paused;
+  $('#simOnline').setAttribute('aria-busy', String(sim.saving));
+  $$('#simOnline button, #simOnline select').forEach(function(el){
+    if (el.id !== 'simDownload') el.disabled = blocked;
+  });
+  $('#simAdvance').disabled = $('#simVerifyNow').disabled = blocked || paused;
+}
 function simRender(d){
+  var prev = sim.data;
+  if (!d || !d.sim || !d.chat || !d.session_id) throw new Error('Unexpected simulation response');
+  if (!prev || prev.session_id !== d.session_id){
+    simResetView(); prev = null;
+    $('#simSpeed').innerHTML = d.sim.speeds.map(function(x){ return opt(String(x), x + '×', x === d.sim.speed); }).join('');
+  }
   sim.data = d;
+  sim.connected = sim.served = true;
+  $('#simOffline').hidden = true; $('#simOnline').hidden = false;
   $('#simRun').textContent = d.sim.paused ? 'PAUSED' : 'RUNNING · ' + d.sim.speed + '×';
   $('#simRun').className = 'badge ' + (d.sim.paused ? 'rec' : 'live');
-  $('#simClock').textContent = 'T+' + d.sim.time + 's';
+  $('#simClock').textContent = 'T+' + d.sim.time + ' s';
   $('#simPause').textContent = d.sim.paused ? 'Resume' : 'Pause';
   $('#simInject').hidden = d.sim.fault_active; $('#simClearFault').hidden = !d.sim.fault_active;
   if ($('#simSpeed').value !== String(d.sim.speed)) $('#simSpeed').value = String(d.sim.speed);
   if ($('#simRole').value !== d.chat.role) $('#simRole').value = d.chat.role;
-  if ($('#simMode').value !== d.chat.mode) $('#simMode').value = d.chat.mode;
-  simRenderTiles(d); simRenderIncident(d); simRenderMsgs(d); simRenderPolicy(d); simRenderVerify(d); simRenderEval(d); simRenderTrace(d);
+  simRenderTiles(d); simRenderIncident(d); simRenderMsgs(d); simRenderPolicy(d);
+  simRenderVerify(d); simRenderEval(d); simRenderTrace(d, prev);
   $('#simLogs').textContent = (d.sim.logs || []).join('\n');
+  $('#simAudit summary').textContent = 'Audit trail · ' + d.chat.eval.audit_records + ' events · ' +
+    (d.chat.eval.audit_chain_ok ? 'chain verified' : 'check failed');
+  if (sim.audit && sim.audit.length !== d.chat.eval.audit_records){
+    $('#simAuditNote').textContent = 'This snapshot contains ' + sim.audit.length + ' events. Refresh to include newer events.';
+  }
+  simControls();
 }
-function simApi(path, body){ return api(path, body).then(simRender); }
-function simPoll(){ if (view !== 'sim' || !sim.served) return; api('/api/sim').then(simRender).catch(function(err){ $('#simRun').textContent = 'SERVER?'; $('#simRun').className = 'badge rec'; }); }
-function simStart(){ if (!sim.served) return; simPoll(); if (!sim.timer) sim.timer = setInterval(simPoll, 1000); }
-function simStop(){ if (sim.timer){ clearInterval(sim.timer); sim.timer = null; } }
-function initSim(){
-  if (!/^https?:$/.test(location.protocol)) return;
-  api('/api/sim').then(function(d){
-    sim.served = true; $('#simOffline').hidden = true; $('#simOnline').hidden = false;
-    $('#simSpeed').innerHTML = d.sim.speeds.map(function(x){ return opt(String(x), x + '×', x === d.sim.speed); }).join('');
-    if (!d.llm){ var o = $('#simMode option[value="claude"]'); o.disabled = true; o.textContent = 'Claude (needs API key)'; }
-    $('#simQuick').innerHTML = SIM_QUICK.map(function(q){ return '<button type="button" data-say="' + esc(q) + '">' + esc(q) + '</button>'; }).join('');
-    $('#simQuick').addEventListener('click', function(e){ var b = e.target.closest('[data-say]'); if (b) simSay(b.getAttribute('data-say')); });
-    $('#simForm').addEventListener('submit', function(e){ e.preventDefault(); var t = $('#simInput').value.trim(); if (t){ $('#simInput').value = ''; simSay(t); } });
-    $('#simPause').addEventListener('click', function(){ simApi('/api/sim/control', {action: sim.data && sim.data.sim.paused ? 'resume' : 'pause'}); });
-    $('#simSpeed').addEventListener('change', function(){ simApi('/api/sim/control', {action: 'speed', value: parseFloat($('#simSpeed').value)}); });
-    $('#simInject').addEventListener('click', function(){ simApi('/api/sim/control', {action: 'inject'}); });
-    $('#simClearFault').addEventListener('click', function(){ simApi('/api/sim/control', {action: 'clear'}); });
-    $('#simReset').addEventListener('click', function(){ simResetView(); simApi('/api/sim/control', {action: 'reset', role: $('#simRole').value, mode: $('#simMode').value}); });
-    $('#simRole').addEventListener('change', function(){ simApi('/api/chat/role', {role: $('#simRole').value}); });
-    $('#simMode').addEventListener('change', function(){ simResetView(); simApi('/api/sim/control', {action: 'mode', mode: $('#simMode').value}).catch(function(err){ alertNote(err); }); });
-    $('#simApprove').addEventListener('click', function(e){
-      var a = e.target.closest('[data-approve]'), r = e.target.closest('[data-rejectas]');
-      if (a) simApi('/api/chat/decide', {approver: a.getAttribute('data-approve'), approve: true});
-      if (r) simApi('/api/chat/decide', {approver: r.getAttribute('data-rejectas'), approve: false, note: 'rejected in the demo'});
-    });
+async function simAuditSnapshot(){
+  if (!sim.data || !$('#simAudit').open) return;
+  var sequence = ++sim.auditSequence;
+  $('#simAuditNote').textContent = 'Loading snapshot…';
+  try {
+    var rows = await api('/api/chat/audit');
+    if (sequence !== sim.auditSequence) return;
+    if (!Array.isArray(rows) || !rows.length) throw new Error('No audit events');
+    sim.audit = rows;
+    showAudit('sim', rows);
+    $('#simAuditNote').textContent = 'Snapshot of ' + rows.length + ' redacted events. Select an event to inspect both SHA-256 hashes.';
+    $('#simDownload').disabled = false;
+  } catch (err){
+    if (sequence === sim.auditSequence) $('#simAuditNote').textContent = 'Could not load the audit snapshot. ' + err.message;
+  }
+}
+// Never apply a poll started before a command. Never retry a submitted command.
+async function simApi(path, body){
+  if (sim.saving || !sim.connected) return false;
+  sim.saving = true; sim.revision++;
+  simControls();
+  $('#simErr').hidden = true;
+  try {
+    var d = await api(path, body);
     simRender(d);
-    if (view === 'sim') simStart();
-  }).catch(function(){});
+    return true;
+  } catch (err){
+    sim.connected = false;
+    $('#simErr').textContent = 'Review the current simulation state before continuing. ' + err.message;
+    $('#simErr').hidden = false;
+    return false;
+  } finally {
+    sim.saving = false; simControls();
+    if (!sim.connected) simPoll();
+  }
 }
-function simResetView(){ sim.queue = []; sim.traceRows = {}; sim.msgCount = 0; $('#simTraceBody').innerHTML = ''; clearStations(); setCenter('step 0', 'ticket waiting', ''); }
-function simSay(text){
-  var box = $('#simMsgs'); box.insertAdjacentHTML('beforeend', '<div class="msg user"><span>' + esc(text) + '</span><span class="mt">sending…</span></div>'); box.scrollTop = box.scrollHeight;
-  simApi('/api/chat', {text: text}).catch(function(err){ alertNote(err); });
+async function simPoll(){
+  if (view !== 'sim' || sim.polling || sim.saving || document.hidden || !/^https?:$/.test(location.protocol)) return;
+  var revision = sim.revision;
+  sim.polling = true;
+  try {
+    var d = await api('/api/sim');
+    if (revision === sim.revision && view === 'sim') simRender(d);
+  } catch (err){
+    if (revision !== sim.revision) return;
+    sim.connected = false;
+    if (!sim.served){
+      $('#simReconnect').hidden = false; simStop();
+    } else {
+      $('#simRun').textContent = 'DISCONNECTED · STALE DATA';
+      $('#simRun').className = 'badge rec';
+      simControls();
+    }
+  } finally { sim.polling = false; }
 }
-function alertNote(err){ var m = $('#simMsgs'); m.insertAdjacentHTML('beforeend', '<div class="msg agent"><span>' + esc(err && err.message ? err.message : String(err)) + '</span></div>'); }
+function simStart(){
+  if (!/^https?:$/.test(location.protocol)) return;
+  simPoll();
+  if (!sim.timer) sim.timer = setInterval(simPoll, 1000);
+}
+function simStop(){
+  if (sim.timer) clearInterval(sim.timer);
+  sim.timer = null; sim.queue = [];
+}
+function initSim(){
+  $('#simReconnect').addEventListener('click', simStart);
+  document.addEventListener('visibilitychange', simPoll);
+  $('#simQuick').innerHTML = SIM_QUICK.map(function(q){
+    return '<button type="button" data-say="' + esc(q[1]) + '" title="' + esc(q[1]) + '">' + esc(q[0]) + '</button>';
+  }).join('');
+  $('#simQuick').addEventListener('click', function(e){
+    var b = e.target.closest('[data-say]');
+    if (b) simApi('/api/chat', {text:b.dataset.say});
+  });
+  $('#simForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    var input = $('#simInput'), text = input.value.trim();
+    if (text && await simApi('/api/chat', {text:text}) && text === input.value.trim()) input.value = '';
+  });
+  $('#simPause').addEventListener('click', function(){
+    simApi('/api/sim/control', {action:sim.data.sim.paused ? 'resume' : 'pause'});
+  });
+  [$('#simAdvance'), $('#simVerifyNow')].forEach(function(b){
+    b.addEventListener('click', function(){ simApi('/api/sim/control', {action:'advance', value:60}); });
+  });
+  $('#simSpeed').addEventListener('change', function(){ simApi('/api/sim/control', {action:'speed', value:Number(this.value)}); });
+  $('#simInject').addEventListener('click', function(){ simApi('/api/sim/control', {action:'inject'}); });
+  $('#simClearFault').addEventListener('click', function(){ simApi('/api/sim/control', {action:'clear'}); });
+  $('#simReset').addEventListener('click', function(){ simApi('/api/sim/control', {action:'reset', role:'l2_engineer', mode:'offline', seed:7}); });
+  $('#simRole').addEventListener('change', function(){ simApi('/api/chat/role', {role:this.value}); });
+  $('#simSubmit').addEventListener('click', function(){ simApi('/api/chat', {text:'Okay, do it'}); });
+  $('#simWithdraw').addEventListener('click', function(){ simApi('/api/chat', {text:'Withdraw'}); });
+  $('#simApprove').addEventListener('click', function(e){
+    var b = e.target.closest('[data-request-id]');
+    if (b) simApi('/api/chat/decide', {
+      request_id:b.dataset.requestId, approver:b.dataset.approve || b.dataset.rejectas, approve:!!b.dataset.approve
+    });
+  });
+  $('#simAudit').addEventListener('toggle', simAuditSnapshot);
+  $('#simRefresh').addEventListener('click', simAuditSnapshot);
+  $('#simDownload').addEventListener('click', function(){ downloadAudit(sim.audit, 'payments-audit'); });
+}
 
 /* ---------------- boot ---------------- */
 buildRing();
-initRun(); initFilters();
-initRerank(); initChunk(); initTemp(); initQuant(); initLora(); initSlm(); initGate(); initValid(); initRetry(); initAudit(); initRagas(); initJudge();
-initDrill();
+initRun();
+if (STUDY_VISIBLE){
+  initFilters();
+  initRerank(); initChunk(); initTemp(); initQuant(); initLora(); initSlm(); initGate(); initValid(); initRetry(); initAudit(); initRagas(); initJudge();
+  initDrill();
+}
 initLive();
 initSim();
 ['run','instruments','drill','sim'].forEach(function(v){ $('#tab-' + v).addEventListener('click', function(){ setView(v); }); });
+$('.tabs').addEventListener('keydown', function(e){
+  var n = VIEWS.length, i = VIEWS.indexOf(view);
+  var choice = {ArrowRight:(i + 1) % n, ArrowLeft:(i + n - 1) % n, Home:0, End:n-1}[e.key];
+  if (typeof choice === 'number'){
+    e.preventDefault();
+    setView(VIEWS[choice]);
+    $('#tab-' + view).focus();
+  }
+});
 var startView = 'run';
 try { var hv = (location.hash || '').replace('#', ''); if (VIEWS.indexOf(hv) >= 0) startView = hv; } catch(e){}
 setView(startView);
