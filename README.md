@@ -1,9 +1,12 @@
-# incident-agent
+# Incident Agent Lab
 
-An AI copilot for a bank's IT-operations team, built as a simulation you can run on a
-laptop: an agent loop with a real risk gate, human approvals, change requests, a
-hash-chained audit trail and an evaluation suite, plus a live page that shows every step
-going round the loop.
+**Runbook retrieval and approval checks for simulated banking incidents**
+
+When payments time out, which runbook section supports a proposed fix, and who can
+authorise it? This Python copilot retrieves evidence, proposes an action and records
+the decision in an audit trail. All services and incidents are simulated.
+
+[Try retrieval offline](#try-retrieval-offline) · [Run a full incident](#run-it) · [Explore the code](docs/MAP.md)
 
 ![Incident Agent Lab](docs/screenshots/lab.png)
 
@@ -32,6 +35,49 @@ validate → risk gate (role level, then effect) → human approval → execute 
 Standard library only for the core (Python 3.11+). Claude can be plugged in as the
 planner or as the conversational voice; without a key everything runs deterministically.
 
+## How retrieval grounds a proposal
+
+The [runbook reader](incident_copilot/retrieval/chunking.py) splits Markdown by section
+and CSV by row. The [BM25 index](incident_copilot/retrieval/index.py) ranks passages by
+keyword relevance and can restrict results to the affected service and shared guidance.
+The [search tool](incident_copilot/tools/runbooks.py) returns the passages with citations.
+
+In the optional Claude mode, those passages provide context for generation (RAG).
+The offline planner uses rules. Both pass through the same
+[validator](incident_copilot/core/validation.py). A remedy needs at least one citation,
+and every cited document and section must appear in the retrieval history.
+This checks provenance. A retrieved passage can still be irrelevant to the proposed fix.
+
+### Try retrieval offline
+
+Run this from the repository root with Python 3.11+ and no API key.
+The example gives the citation checker only the result of the first query.
+The second query supplies a valid section that the first query never returned.
+
+```bash
+python3 - <<'PY'
+from incident_copilot.retrieval.chunking import chunk_markdown
+from incident_copilot.retrieval.index import BM25Index
+from incident_copilot.retrieval.citations import cite, format_citation, missing_citations
+
+index = BM25Index()
+index.add(chunk_markdown("PAY", """# Payments
+## Timeouts
+Check the retry rate.
+## Backlog
+Inspect queue depth.
+"""))
+timeouts = cite(index.search("retry", top_k=1)[0])
+backlog = cite(index.search("queue", top_k=1)[0])
+print(format_citation(timeouts))
+assert not missing_citations([timeouts], [timeouts])
+assert missing_citations([backlog], [timeouts]) == [backlog]
+PY
+```
+
+Expect `PAY §Timeouts` and a clean exit. The assertions check that the first citation
+passes and that the checker flags the unrelated backlog citation.
+
 ## The payments simulation
 
 ![Payments operations simulation](docs/screenshots/payments-sim.png)
@@ -52,14 +98,22 @@ same seeded scenario.
 
 ## Run it
 
-```
+For a full replay, compare the default role with an L1 analyst on the same ticket.
+Look for the decision on the restart proposal in each timeline. The offline replay
+uses a scripted approver. The web interface is optional.
+
+```bash
 git clone https://github.com/retinapeg/incident-agent.git && cd incident-agent
 python3 -m incident_copilot run INC-2026-1001            # one case, printed timeline
 python3 -m incident_copilot run INC-2026-1001 --role l1_analyst
 python3 -m incident_copilot evals                        # scoreboard over 37 cases
-python3 -m unittest discover -q                          # ~800 tests
+python3 -m unittest discover -q
+```
 
-pip install -e ".[live]"                                 # fastapi, uvicorn, anthropic
+For the web interface, continue in the same directory.
+
+```bash
+python3 -m pip install -e ".[live]"                                 # fastapi, uvicorn, anthropic
 python3 -m uvicorn incident_copilot.server:app --port 8000
 # open http://localhost:8000  (lab)   or   http://localhost:8000#sim  (payments simulation)
 ```
