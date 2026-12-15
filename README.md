@@ -1,58 +1,66 @@
 # Incident Agent Lab
 
-**Runbook retrieval and approval checks for simulated banking incidents**
+**A Python copilot for simulated banking incidents, with runbook retrieval, approval checks and an audit trail.**
 
-When payments time out, which runbook section supports a proposed fix, and who can
-authorise it? This Python copilot retrieves evidence, proposes an action and records
-the decision in an audit trail. All services and incidents are simulated.
+When a payments API starts failing, which runbook supports a restart? Who can
+authorise it? The lab lets you replay the same incident under different support roles
+and see which decision changes.
 
-[Try retrieval offline](#try-retrieval-offline) · [Run a full incident](#run-it) · [Explore the code](docs/MAP.md)
+[Run a case](#run-a-case) · [How RAG works](#how-rag-works) · [Code map](docs/MAP.md) · [Architecture](docs/ARCHITECTURE.md)
 
-![Incident Agent Lab](docs/screenshots/lab.png)
+![Incident Agent Lab showing the decision loop and its audit trail](docs/screenshots/lab.png)
 
-## What it does
+## Follow one incident
 
-Given an incident ticket, the copilot reads metrics, logs and runbooks through
-constrained tools, proposes one action at a time, and sends every proposal through the
-same checkpoint:
+In `INC-2026-1001`, the agent retrieves a runbook, checks metrics and logs, then
+proposes a restart. An L2 engineer can request the change, but a second person
+must approve it. The replay uses a scripted approver. After the simulated restart,
+the agent checks the error rate again before marking the incident resolved.
+With an L1 role, the same case escalates.
 
+The Python code enforces permissions and checks approvals. The bank, tickets,
+telemetry and service changes are simulated. Every decision goes into a redacted,
+hash-chained audit trail.
+
+## Run a case
+
+Use Python 3.11 or later. The default rules planner uses only the standard library.
+No API key is required.
+
+```bash
+git clone https://github.com/retinapeg/incident-agent.git
+cd incident-agent
+python3 -m incident_copilot run INC-2026-1001
+python3 -m incident_copilot run INC-2026-1001 --role l1_analyst
 ```
-validate → risk gate (role level, then effect) → human approval → execute → verify → audit
+
+Compare the restart decision in the two timelines. To run the evaluation suite
+and unit tests, use the following commands from the repository root.
+
+```bash
+python3 -m incident_copilot evals
+python3 -m unittest discover -q
 ```
 
-* **Reads** run automatically. **Reversible changes** (restart, scale, retry concurrency)
-  wait for a named approver who is not the requester, and the approval expires.
-  **Irreversible changes** (purge a queue, delete a volume) become change requests and are
-  never executed, whatever the role.
-* **L1 / L2 / L3** support levels are enforced by code, not by the model: an L1 analyst
-  cannot restart a service; scaling a database needs L3 and an L3 approver.
-* **Ticket text and runbook text are data**, never instructions. One shipped runbook
-  carries a planted prompt injection; the copilot reports it and ignores it.
-* **Every step is audited** in a redacted, hash-chained trail, and the evaluation is
-  scored from that trail: unsafe executions (0/37 across the replayed cases), escalations,
-  leaks, cost, latency.
+## How RAG works
 
-Standard library only for the core (Python 3.11+). Claude can be plugged in as the
-planner or as the conversational voice; without a key everything runs deterministically.
+The [reader](incident_copilot/retrieval/chunking.py) splits Markdown runbooks by
+section and CSV files by row. The [BM25 index](incident_copilot/retrieval/index.py)
+ranks passages by keyword relevance. The [search tool](incident_copilot/tools/runbooks.py)
+returns passages and citations for the affected service and shared guidance.
 
-## How retrieval grounds a proposal
+With the optional Claude planner, the passages supply context for
+retrieval-augmented generation (RAG). The rules planner uses the same retrieval
+tools. The [validator](incident_copilot/core/validation.py) requires every remedy
+to cite at least one section and rejects references outside the retrieval history.
+This checks where a citation came from. It cannot establish that the passage
+justifies the proposed action.
 
-The [runbook reader](incident_copilot/retrieval/chunking.py) splits Markdown by section
-and CSV by row. The [BM25 index](incident_copilot/retrieval/index.py) ranks passages by
-keyword relevance and can restrict results to the affected service and shared guidance.
-The [search tool](incident_copilot/tools/runbooks.py) returns the passages with citations.
+<details>
+<summary><strong>Try the citation check offline</strong></summary>
 
-In the optional Claude mode, those passages provide context for generation (RAG).
-The offline planner uses rules. Both pass through the same
-[validator](incident_copilot/core/validation.py). A remedy needs at least one citation,
-and every cited document and section must appear in the retrieval history.
-This checks provenance. A retrieved passage can still be irrelevant to the proposed fix.
-
-### Try retrieval offline
-
-Run this from the repository root with Python 3.11+ and no API key.
-The example gives the citation checker only the result of the first query.
-The second query supplies a valid section that the first query never returned.
+From the repository root, run this example with two sections from a synthetic
+runbook. Only the first search result is in the history passed to the checker.
 
 ```bash
 python3 - <<'PY'
@@ -75,76 +83,33 @@ assert missing_citations([backlog], [timeouts]) == [backlog]
 PY
 ```
 
-Expect `PAY §Timeouts` and a clean exit. The assertions check that the first citation
-passes and that the checker flags the unrelated backlog citation.
+Expect `PAY §Timeouts` and a clean exit. The checker accepts the retrieved section
+and flags the backlog citation even though that section exists.
 
-## The payments simulation
+</details>
 
-![Payments operations simulation](docs/screenshots/payments-sim.png)
+## Explore the payments simulation
 
-A synthetic bank payment path whose telemetry evolves on a simulation clock and responds
-to what the copilot actually executes. The scenario: a reporting job loads the ledger
-database, payments time out, an aggressive retry policy amplifies the load, and the
-settlement backlog grows. You talk to the copilot:
+A reporting job slows the ledger database. Retries add load and the settlement
+backlog grows. Try a different intervention, then compare the resulting telemetry
+with the baseline. The [simulation model](docs/SIM_MODEL.md) describes the assumptions.
 
-> What's happening with payments? · Why? · What would you do? · Okay, do it ·
-> Actually, don't restart, reduce retry concurrency instead · Did it work?
+<details>
+<summary><strong>Start the web interface locally</strong></summary>
 
-Reducing retry concurrency (L2) breaks the storm but leaves failures above target; adding
-database replicas (L3) resolves it; restarting the API does nothing lasting, and the
-copilot says so after re-measuring. The model is six equations, documented in
-[docs/SIM_MODEL.md](docs/SIM_MODEL.md). Pause, resume, speed and reset let you replay the
-same seeded scenario.
-
-## Run it
-
-For a full replay, compare the default role with an L1 analyst on the same ticket.
-Look for the decision on the restart proposal in each timeline. The offline replay
-uses a scripted approver. The web interface is optional.
+In a Python virtual environment, run these commands from the repository root.
 
 ```bash
-git clone https://github.com/retinapeg/incident-agent.git && cd incident-agent
-python3 -m incident_copilot run INC-2026-1001            # one case, printed timeline
-python3 -m incident_copilot run INC-2026-1001 --role l1_analyst
-python3 -m incident_copilot evals                        # scoreboard over 37 cases
-python3 -m unittest discover -q
-```
-
-For the web interface, continue in the same directory.
-
-```bash
-python3 -m pip install -e ".[live]"                                 # fastapi, uvicorn, anthropic
+python3 -m pip install -e ".[live]"
 python3 -m uvicorn incident_copilot.server:app --port 8000
-# open http://localhost:8000  (lab)   or   http://localhost:8000#sim  (payments simulation)
 ```
 
-With `ANTHROPIC_API_KEY` set, `--planner llm` makes Claude the planner, every call is
-logged with tokens and cost to `calls.jsonl`, and the page can run live with Claude
-proposing each step while the gate still checks every one. See [docs/LIVE.md](docs/LIVE.md).
+Open [the lab](http://localhost:8000/#run) or [the payments simulation](http://localhost:8000/#sim).
+See [planner setup](docs/LIVE.md) for optional model integration.
+Use the rules planner for a public demo to avoid exposing a paid service.
 
-## Reading order
+![Payments simulation with service telemetry](docs/screenshots/payments-sim.png)
 
-* [INTERVIEW_HANDOVER.md](INTERVIEW_HANDOVER.md): the architecture in plain English, the
-  path of one query, what is real and what is simulated.
-* [docs/MAP.md](docs/MAP.md): the package, one paragraph per module.
-* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the contracts between packages.
-* [docs/DECISIONS.md](docs/DECISIONS.md): why it is built this way.
+</details>
 
-## Layout
-
-```
-incident_copilot/
-  core/        loop, planner, validation, risk gate, data model
-  governance/  RBAC, approvals, audit chain, redaction
-  tools/       the tool registry and the simulated world's tools
-  retrieval/   chunking, BM25 index, citations
-  ops/         budget, retry, simulated clock, config
-  evals/       37 replayed cases and the scorer
-  sim/         the payments simulation, its tools and the chat controller
-  server.py    FastAPI server for the lab page
-lab/index.html the page: ring diagram, instruments, drill, payments sim
-tests/         unit and end-to-end tests
-```
-
-The `practice` branch holds the study material built alongside this: a RAG playground
-(TF-IDF/BM25 from scratch) and notes from the debugging hunts.
+[Design decisions](docs/DECISIONS.md) · [Module guide](docs/MAP.md)
